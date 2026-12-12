@@ -4,9 +4,10 @@ From: debian:12-slim
 # PISCES container (Apptainer / Singularity).
 # The R environment is a fixed conda environment packed with conda-pack into
 # r-env.tar.gz, which is not part of the repository. Make it from
-# environment.yml (which gives an equivalent, not identical, environment: a
-# flexible solve can pick newer builds); the image then reflects that solve:
-#         CONDA_CHANNEL_PRIORITY=flexible conda env create -f environment.yml
+# environment.yml and install_extra.R (R packages at the tested versions;
+# conda may choose other builds of system libraries); the image then reflects
+# that environment:
+#         conda env create -f environment.yml
 #         conda activate r-env && Rscript install_extra.R
 #         conda pack -n r-env -o r-env.tar.gz
 # Build:  apptainer build PISCES.sif PISCES.def      (or: singularity build --fakeroot PISCES.sif PISCES.def)

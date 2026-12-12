@@ -139,7 +139,7 @@ BiocManager::install(c("AnnotationDbi", "org.Hs.eg.db", "SingleR", "celldex",
                        "batchelor", "viper", "glmGamPoi"))
 ```
 
-`SeuratWrappers` (used for fastMNN integration) is not on CRAN or Bioconductor; install it from GitHub at the tested commit with the script in the repository root:
+`SeuratWrappers` (used for fastMNN integration) is not on CRAN or Bioconductor. The script in the repository root installs it from GitHub at the tested commit, together with the few packages conda does not provide at the tested versions, and then checks the version of every pinned R package (see Conda Environment below):
 
 ```sh
 Rscript install_extra.R
@@ -166,19 +166,19 @@ The ARACNe3 tool is required for network inference analysis. Follow the steps be
 
 ### Conda Environment
 
-We provide an `environment.yml` at the project root. To create an environment with the required packages, run (the file mixes the bioconda, defaults and conda-forge channels, so the solve needs flexible channel priority; with `channel_priority: strict` it fails):
+We provide an `environment.yml` at the project root. It pins R 4.4.3 and every R package PISCES uses, together with their dependencies, to the exact versions the code was tested with (conda-forge and bioconda channels). A few packages are not available from conda at those versions: Bioconductor 3.20 patch releases, `V8`, the `R.utils` family and `SeuratWrappers`. `install_extra.R` installs them at the tested versions and ends by checking every pinned R package. Run it from the repository root, inside the activated environment (it compiles some packages with the environment's compilers):
 
 ```bash
-CONDA_CHANNEL_PRIORITY=flexible conda env create -f environment.yml
+conda env create -f environment.yml
 conda activate r-env
-Rscript install_extra.R   # SeuratWrappers (GitHub only)
+Rscript install_extra.R
 ```
 
-The result is an equivalent environment, not an identical one: some entries are unpinned or pinned by version only, so a flexible solve can pick newer builds. For a fixed environment, use the container below.
+The R packages then match the tested versions exactly; conda can still choose different builds of system libraries. For a fixed environment, use the container below.
 
 ### Container
 
-`PISCES.def` builds an Apptainer/Singularity image that contains a fixed R environment, packed with `conda-pack`, and ARACNe3 built at commit 07c2074 (tag `v0.1.1-beta`; CMake project version 1.0.0). The packed environment, `r-env.tar.gz`, is not part of the repository and must sit next to `PISCES.def`. Make it by packing the `r-env` environment created as above (`CONDA_CHANNEL_PRIORITY=flexible conda env create -f environment.yml`, then `Rscript install_extra.R` inside it); the image then reflects that solve:
+`PISCES.def` builds an Apptainer/Singularity image that contains a fixed R environment, packed with `conda-pack`, and ARACNe3 built at commit 07c2074 (tag `v0.1.1-beta`; CMake project version 1.0.0). The packed environment, `r-env.tar.gz`, is not part of the repository and must sit next to `PISCES.def`. Make it by packing the `r-env` environment created as above (`conda env create -f environment.yml`, then `Rscript install_extra.R` inside it); the image then reflects that solve:
 
 ```sh
 conda install -n base -c conda-forge conda-pack   # if conda-pack is not installed
