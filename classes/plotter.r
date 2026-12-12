@@ -78,12 +78,11 @@ Plotter <- R6Class( # nolint
       #
       # The old order silently produced nothing under Rscript. Non-interactive R
       # has no screen device, so errbar() opened the fallback pdf and every
-      # silhouette plot this project ever made accumulated in a stray Rplots.pdf
-      # in the working directory - silhouette_scores.png existed nowhere in the
-      # output tree. The per-resolution scores were therefore unrecoverable after
-      # a run, since resume_from_step6.r logs only the winning resolution, and
-      # each configuration had to be re-scored from its saved object just to see
-      # its own sweep.
+      # silhouette plot accumulated in a stray Rplots.pdf in the working
+      # directory - silhouette_scores.png existed nowhere in the output tree.
+      # Since the workflow keeps only the winning clustering and does not save
+      # the per-resolution scores, they were then unrecoverable without
+      # re-scoring the saved object.
       #
       # on.exit(add = TRUE) guarantees the device closes even if errbar or legend
       # errors, which would otherwise leave a truncated PNG and a dangling device.
@@ -131,8 +130,11 @@ Plotter <- R6Class( # nolint
 
       # Ensure the number of provided labels matches the number of clusters
       if (num_clusters > length(self$cluster_labels)) {
-        warning(paste0("More clusters found in data than provided labels. ",
-                       "Some clusters will be unlabeled."))
+        # No labels given (the template default) is normal: name every cluster.
+        if (length(self$cluster_labels) > 0) {
+          warning(paste0("More clusters found in data than provided labels; ",
+                         "the remaining clusters are named Cluster<n>."))
+        }
         self$cluster_labels <-
           c(self$cluster_labels,
             paste0("Cluster", (length(self$cluster_labels) + 1):num_clusters))
@@ -195,14 +197,14 @@ Plotter <- R6Class( # nolint
       # assay was HARDCODED to "SCT". That is right in Step 4 and wrong in
       # Step 7, where find_top_genes returns VIPER proteins but the heatmap
       # looked their names up in SCT gene expression - so the figure showed
-      # Pearson residuals of the TF genes, not NES. Two visible symptoms in job
-      # 71416: mostly-blue with sparse red (TFs are lowly expressed, so most
-      # cells sit at the residual floor), and an asymmetric ~-1..+4 colour scale
-      # (Pearson residuals are bounded below and right-skewed, whereas z-scored
-      # NES is roughly symmetric). It also silently dropped 17 proteins absent
-      # from SCT - "Excluded genes: CCL4L2, PRDX2, ID3, ..." - which is the
-      # signature of matching against the wrong assay, since every protein is
-      # present in the VIPER assay by construction.
+      # Pearson residuals of the TF genes, not NES. Visible symptoms: a
+      # mostly-blue map with sparse red (TFs are lowly expressed, so most cells
+      # sit at the residual floor), and an asymmetric colour scale (Pearson
+      # residuals are bounded below and right-skewed, whereas z-scored NES is
+      # roughly symmetric). It also silently dropped proteins absent from SCT
+      # ("Excluded genes: ..."), which is the signature of matching against the
+      # wrong assay, since every protein is present in the VIPER assay by
+      # construction.
       #
       # Same class of bug as the hardcoded "integrated_snn_res." in Clusterer.
       if (is.null(assay)) assay <- DefaultAssay(self$seurat_obj)
@@ -268,10 +270,10 @@ Plotter <- R6Class( # nolint
     #'
     #' @note GENERALISED FROM TWO GROUPS TO N. This previously took the 1st and
     #'       2nd slices of the id x cluster x group table and combined them as
-    #'       "early"/"late", so a third level was silently discarded - on this
-    #'       project's neutrophil data, `type` is adjacentNormal/normal/tumor
-    #'       and the 18 tumor Origins would have vanished from the figure with
-    #'       no error. The `col_names` argument is also gone: it existed only
+    #'       "early"/"late", so a third level was silently discarded - with a
+    #'       three-level grouping variable, every sample in the third group
+    #'       would have vanished from the figure with no error. The
+    #'       `col_names` argument is also gone: it existed only
     #'       to smuggle the group label into a column name for melt() to
     #'       recover by splitting on "_", which broke on any id containing an
     #'       underscore and had to be kept in sync with the patient count by
@@ -280,12 +282,19 @@ Plotter <- R6Class( # nolint
                                     plot_type = "dot",
                                     binwidth = 0.01,
                                     group_levels = NULL) {
-      required_columns <- c("id", "seurat_clusters", group_by)
+      # samples pooled by the Preprocessor are counted as their original
+      # samples (orig_sample), not as one pooled pseudo-sample
+      id_name <- if ("orig_sample" %in% colnames(self$seurat_obj@meta.data)) {
+        "orig_sample"
+      } else {
+        "id"
+      }
+      required_columns <- c(id_name, "seurat_clusters", group_by)
       metadata_columns <-
         private$check_and_get_metadata_columns(self$seurat_obj,
                                                required_columns)
 
-      id_column <- metadata_columns[["id"]]
+      id_column <- metadata_columns[[id_name]]
       cluster_column <- metadata_columns[["seurat_clusters"]]
       group_by_column <- metadata_columns[[group_by]]
 
@@ -318,14 +327,18 @@ Plotter <- R6Class( # nolint
 
     #' @return A Seurat object with refined labels.
     filter_blueprint_labels = function() {
-      if (!all(c("blueprint_labels", "blueprint_pvals") %in%
-                 colnames(self$seurat_obj@meta.data))) {
-        stop(paste0("The Seurat object does not contain blueprint_labels",
-                    " or blueprint_pvals. Please ensure these columns exist."))
+      md <- self$seurat_obj@meta.data
+      if (!"blueprint_labels" %in% colnames(md)) {
+        stop(paste0("The Seurat object does not contain blueprint_labels.",
+                    " Please ensure this column exists."))
       }
 
-      refined_labels <- self$seurat_obj$blueprint_labels
-      refined_labels[self$seurat_obj$blueprint_pvals > 0.1] <- NA
+      # Low-confidence SingleR assignments (NA in SingleR's pruned labels)
+      # are left unlabelled, as are labels with fewer than 50 cells.
+      refined_labels <- as.character(self$seurat_obj$blueprint_labels)
+      if ("blueprint_pruned_labels" %in% colnames(md)) {
+        refined_labels[is.na(md$blueprint_pruned_labels)] <- NA
+      }
       refined_labels[refined_labels %in%
                        names(which(table(refined_labels) < 50))] <- NA
       self$seurat_obj$refined_labels <- refined_labels
@@ -407,9 +420,10 @@ Plotter <- R6Class( # nolint
       # Seeded so the same object redraws the same figure. Unseeded, every run
       # picked a different 10,000 columns.
       set.seed(seed)
-      # Columns are subsampled, as in scripts/archive/viper_global.R. At 49,142
-      # (neutrophil) or 203,516 (macrophage) cells every column is well under a
-      # pixel wide, so the figure shows aliasing rather than structure.
+      # Columns are subsampled. With tens of thousands of cells or more, every
+      # column is well under a pixel wide, so the figure would show aliasing
+      # rather than structure; subsampling loses nothing visible and keeps the
+      # heatmap fast to draw.
       i <-
         sample(seq_len(ncol(data_mat)), min(max_cells, ncol(data_mat)),
                replace = FALSE)
@@ -666,9 +680,9 @@ Plotter <- R6Class( # nolint
     #' @return A clusters x ids matrix of per-id cluster proportions (each
     #'         column sums to 1), or NULL if no id has cells in this group.
     #' @note Every subset keeps its dimensions explicitly. A group contributed
-    #'       by a single id is normal here - several Origins are the only
-    #'       member of their Status - and so is a single cluster, so neither
-    #'       may collapse the matrix to a vector.
+    #'       by a single id is normal here - a sample can be the only member
+    #'       of its group - and so is a single cluster, so neither may
+    #'       collapse the matrix to a vector.
     calculate_cluster_frequencies = function(cluster_freq_table,
                                              treatment_index) {
       counts <- matrix(unclass(cluster_freq_table)[, , treatment_index],

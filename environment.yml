@@ -38,6 +38,11 @@ dependencies:
   - bioconductor-s4vectors=0.44.0=r44h3df3fcb_2
   - bioconductor-scaledmatrix=1.14.0=r44hdfd78af_0
   - bioconductor-singler=2.8.0=r44he5774e6_0
+  - bioconductor-viper=1.40.0
+  - bioconductor-batchelor=1.22.0
+  - bioconductor-celldex=1.16.0
+  - bioconductor-org.hs.eg.db=3.20.0
+  - bioconductor-glmgampoi=1.18.0
   - bioconductor-sparsearray=1.6.0=r44h3df3fcb_1
   - bioconductor-sparsematrixstats=1.18.0=r44he5774e6_1
   - bioconductor-summarizedexperiment=1.36.0=r44hdfd78af_0
@@ -283,6 +288,11 @@ dependencies:
   - r-survival=3.8_3=r44h2b5f3a1_0
   - r-sys=3.4.3=r44h2b5f3a1_0
   - r-tensor=1.5=r44hc72bb7e_1006
+  - r-testthat
+  - r-remotes
+  - r-rhpcblasctl
+  - r-hmisc
+  - r-pheatmap
   - r-tibble=3.2.1=r44hdb488b9_3
   - r-tidyr=1.3.1=r44h0d4f4ea_1
   - r-tidyselect=1.2.1=r44hc72bb7e_1

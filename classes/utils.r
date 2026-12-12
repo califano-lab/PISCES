@@ -105,7 +105,7 @@ Utils <- R6Class( # nolint
     #'
     #' @return None.
     check_whole_number = function(value, name, minimum = 1) {
-      if (!is.numeric(value) || length(value) != 1 || is.na(value) ||
+      if (!is.numeric(value) || length(value) != 1 || !is.finite(value) ||
             value != round(value) || value < minimum) {
         stop(sprintf("`%s` must be a single whole number >= %d.",
                      name, minimum))

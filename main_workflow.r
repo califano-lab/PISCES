@@ -1,3 +1,4 @@
+options(future.globals.maxSize = 200 * 1024^3)
 source("classes/utils.r")
 source("classes/converter.r")
 source("classes/loader.r")
@@ -31,8 +32,7 @@ base_data_path <- paste0("/path/to/data")
 #'
 #' @note: The each patient directory must have the same path within that leads
 #' to the data directory.
-patient_data_path <- paste0("analysis/cellranger-count-default/",
-                            "cellranger_count_outs/filtered_feature_bc_matrix")
+patient_data_path <- "outs/filtered_feature_bc_matrix"
 
 #' @todo define the path of the directory where you want all your output to go.
 base_output_path <- "/path/to/output"
@@ -44,9 +44,9 @@ base_output_path <- "/path/to/output"
 aracne_binary_path <- paste0("/path/to/ARACNe3/build/src/app/",
                              "ARACNe3_app_release")
 
-#' @todo define paths to regulator files, currently supported only in .txt
-#' format
-regulator_dir_path <- paste0("/path/to/regulators/human_hugo")
+#' Regulator lists (one HGNC symbol per line) ship with PISCES in
+#' regulators/human_hugo; replace them with your own .txt lists if needed.
+regulator_dir_path <- "regulators/human_hugo"
 regulator_files <- list(
   cotfs = file.path(regulator_dir_path, "cotfs-hugo.txt"),
   surface = file.path(regulator_dir_path, "surface-hugo.txt"),
@@ -63,16 +63,10 @@ regulator_files <- list(
 #' containing that patient's data. For example, if the data for patient P1 is
 #' located at base_data_path/P1, then the id for P1 should be "P1".
 patients <- list(
-  list(id = "CRC0008", type = "Late"),
-  list(id = "CRC0026", type = "Late"),
-  list(id = "CRC0080", type = "Early"),
-  list(id = "CRC0081", type = "Early"),
-  list(id = "CRC0084", type = "Late"),
-  list(id = "JD001", type = "Early"),
-  list(id = "JD002", type = "Early"),
-  list(id = "JD004", type = "Late"),
-  list(id = "JD005", type = "Early"),
-  list(id = "JD006", type = "Late")
+  list(id = "P1", type = "Early"),
+  list(id = "P2", type = "Early"),
+  list(id = "P3", type = "Late"),
+  list(id = "P4", type = "Late")
 )
 
 ########################### DEFINE OTHER PREFERENCES ##########################
@@ -80,13 +74,22 @@ patients <- list(
 #' @todo set to TRUE to display verbose messages during the analysis
 my_verbose <- FALSE
 
+#' @todo optional: score with precomputed networks instead of learning them from
+#' your data, e.g. regulons from an earlier PISCES run on related data. Required
+#' for datasets of fewer than ~600 cells, which are too small to build networks
+#' from. Leave NULL to build networks from your data.
+regulon_library <- NULL
+# regulon_library <- Sys.glob("/path/to/regulons/*_pruned.rds")
+
 # =============================================================================
 # Initialization (Don't add/remove anything here)
 # =============================================================================
 
 utils <- Utils$new()
+# with precomputed regulons ARACNe3 is not run, so its binary is not required
 paths <- utils$init(base_data_path, base_output_path,
-                    aracne_binary_path, regulator_dir_path)
+                    if (is.null(regulon_library)) aracne_binary_path,
+                    regulator_dir_path)
 
 plot_output_path <- paths$plot_output_path
 plot_viper_output_path <- paths$plot_viper_output_path
@@ -137,11 +140,10 @@ rm(Integrator, integrator)
 # Step 4: Clustering
 # =============================================================================
 
-#' @todo Define cluster labels if you know them.
-cluster_labels <- c("CD8 T-cell", "CD4 T-cell 1", "Plasma Cells", "Tumor.1",
-                    "Tumor.2", "Tumor.3", "Tregs", "B-cells", "Myeloid",
-                    "Endothelial", "Fibroblast", "Tumor.4", "CD4 T-cell 2",
-                    "Misc")
+#' @todo Define cluster labels if you know them, one per cluster in order,
+#' e.g. c("CD8 T-cell", "CD4 T-cell", "B-cells", "Myeloid"). With NULL, clusters
+#' are labelled Cluster1, Cluster2, ...
+cluster_labels <- NULL
 
 # Perform clustering
 clusterer <- Clusterer$new(integrated_seurat, verbose = my_verbose)
@@ -179,16 +181,27 @@ integrated_seurat <- plotter$seurat_obj
 saveRDS(integrated_seurat,
         file = file.path(base_output_path, "integrated_seurat.rds"))
 
-rm(Clusterer, clusterer)
+rm(clusterer)   # the Clusterer class is used again in Step 7
 # =============================================================================
 # Step 5: Generating Metacell Matrices
 # =============================================================================
 
-#' @note For each cluster this returns `sub_size` (default 200) randomly chosen
-#' metacells, CPM-normalised: these are the ARACNe inputs used in Step 6. The
-#' subsample is seeded (`seed = 42`), so reruns select the same metacells.
 generator <- MetacellGenerator$new(integrated_seurat, base_output_path)
-metacell_matrices <- generator$generate_metacell_matrices()
+#' @note Networks are built per broad lineage (from the SingleR labels) plus
+#' one network from all cells. Use mode = "clusters" for one network per
+#' expression cluster. Metacells raise the UMI depth of the profiles networks
+#' are inferred from: each pools a cell and its most similar cells, as many as
+#' needed for metacells to average >= 10,000 UMIs (target_depth), and at least
+#' 6 (min_cells_per_metacell; set num_neighbors for a fixed size). Up to
+#' 1,000 metacells per group, with each cell used at most once on average.
+#' With precomputed regulons (regulon_library above) no networks are built, so
+#' no metacells are needed.
+metacell_matrices <- if (is.null(regulon_library)) {
+  generator$generate_network_groups(mode = "lineage_all", sub_size = 1000,
+                                    max_overlap = 1)
+} else {
+  list()
+}
 
 #' @todo define the plot title and the order of the `type` groups
 plot_title <- "Cluster Frequency by Early vs Late"
@@ -205,18 +218,19 @@ rm(MetacellGenerator, generator)
 # Step 6: Running ARACNe and VIPER Analysis (No action necessary)
 # =============================================================================
 
-#' @note ARACNe runs on exactly the metacell matrices from Step 5.
-#' `num_subnets` is ARACNe3's `-x`: the number of subnetworks (each from a
-#' random 63% of the metacells) consolidated into each network. 1 is ARACNe3's
-#' default; larger values give more robust networks and edge p-values, at a
-#' proportional cost in run time.
 runner <- Runner$new(
   metacell_matrices, base_output_path, aracne_binary_path, aracne_output_path,
-  regulator_files, integrated_seurat, viper_output_path, threads = 4, seed = 42,
-  num_subnets = 1
+  regulator_files, integrated_seurat, viper_output_path,
+  #' @todo set threads to the cores available; aracne_jobs ARACNe3 runs are
+  #' executed at once (threads are split between them).
+  threads = 4, seed = 42, aracne_args = "-x 10", aracne_jobs = 1,
+  regulon_library = regulon_library
+  #' @todo optional: curated regulons (e.g. CollecTRI as a csv with source,
+  #' target, weight), scored separately into viper_results_curated.rds:
+  #' extra_regulons = "/path/to/collectri.csv"
 )
 
-runner$run_aracne()
+if (is.null(runner$regulon_library)) runner$run_aracne()
 runner$run_viper()
 
 rm(Runner, runner)
@@ -251,10 +265,10 @@ VariableFeatures(integrated_seurat, assay = "VIPER") <- viper_features
 # ACROSS cells, which is a second normalisation of an already-normalised
 # quantity. It forces every regulator to mean 0 and sd 1, so a protein that is
 # genuinely active in most cells is flattened to look average, and a uniformly
-# inactive one is inflated into apparent structure. Measured on a 4,804-protein
-# x 203,516-cell object, the SD of per-protein means went 0.214 -> 0.000: the
-# baseline-activity differences that make protein activity worth computing are
-# exactly what gets removed.
+# inactive one is inflated into apparent structure: after ScaleData the SD of
+# per-protein means is zero by construction, so the baseline-activity
+# differences that make protein activity worth computing are exactly what gets
+# removed.
 #
 # The heatmap and PCA both read scale.data, so it still has to be populated -
 # with raw NES rather than a rescaling of it.
@@ -270,6 +284,8 @@ rm(nes)
 integrated_seurat <- RunPCA(integrated_seurat,
                             assay = "VIPER",
                             features = viper_features,
+                            npcs = min(50, ncol(integrated_seurat) - 1,
+                                       length(viper_features) - 1),
                             verbose = my_verbose)
 
 # Re-cluster the data based on VIPER results
@@ -281,7 +297,11 @@ best_resolution_viper <- silhouette_results_viper$best_resolution
 
 integrated_seurat <- clusterer_viper$set_best_clusters(best_resolution_viper)
 
-top_regulators_viper <- clusterer_viper$find_top_regulators()
+# Rank master regulators within each regulator class (TFs first).
+regulator_classes <- lapply(regulator_files[c("tfs", "cotfs", "sig", "surface")],
+                            readLines)
+top_regulators_viper <- clusterer_viper$find_top_regulators(
+  regulator_classes = regulator_classes)
 write.csv(top_regulators_viper$all,
           file.path(viper_output_path, "viper_cluster_markers.csv"),
           row.names = FALSE)
@@ -295,8 +315,9 @@ saveRDS(integrated_seurat,
 #' Here's a template for you:
 
 # You can define cluster labels specifically for your VIPER-based
-# clustering here. For example:
-cluster_labels_viper <- c("VIPER_C1", "VIPER_C2", "VIPER_C3", ...)
+# clustering here, e.g. c("VIPER_C1", "VIPER_C2", "VIPER_C3"); with NULL (or
+# fewer labels than clusters) the remaining clusters are named Cluster<n>.
+cluster_labels_viper <- NULL
 
 # For plotting you can use the same Plotter class as before, but with the new
 # cluster labels and the re-clustered Seurat object.

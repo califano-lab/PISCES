@@ -42,6 +42,7 @@
     - [3. `calc_silhouette_scores()`](#3-calc_silhouette_scores)
     - [4. `set_best_clusters()`](#4-set_best_clusters)
     - [5. `find_top_genes()`](#5-find_top_genes)
+    - [6. `find_top_regulators()`](#6-find_top_regulators)
   - [Example Usage](#example-usage-5)
 - [`Plotter` Class](#plotter-class)
   - [Overview](#overview-6)
@@ -59,6 +60,7 @@
   - [Public Methods](#public-methods-7)
     - [1. `initialize()`](#1-initialize-6)
     - [2. `generate_metacell_matrices()`](#2-generate_metacell_matrices)
+    - [3. `generate_network_groups()`](#3-generate_network_groups)
   - [Example Usage](#example-usage-7)
 - [`Runner` Class](#runner-class)
   - [Overview](#overview-8)
@@ -437,7 +439,7 @@ loader <- Loader$new(
 
 - `patient_data_path`  
   A **character** string specifying the **relative** path, within each patient’s folder, that leads to the feature-barcode matrix directory if you’re using 10X data.  
-  *Example:* `"analysis/cellranger-count-default/cellranger_count_outs/filtered_feature_bc_matrix"`
+  *Example:* `"outs/filtered_feature_bc_matrix"`
 
 **Details**  
 1. **Stores** the `patients`, `base_data_path`, and `patient_data_path` internally for use by other methods (particularly `load_data()`).  
@@ -500,7 +502,7 @@ patients <- list(
 loader <- Loader$new(
   patients = patients,
   base_data_path = "/path/to/data",
-  patient_data_path = "analysis/cellranger-count-default/cellranger_count_outs/filtered_feature_bc_matrix"
+  patient_data_path = "outs/filtered_feature_bc_matrix"
 )
 
 # 3. Load data for each patient
@@ -523,8 +525,9 @@ The **`Preprocessor`** class handles a series of common data-cleaning and normal
 
 1. Calculating mitochondrial gene percentages per cell.
 2. Filtering cells by mitochondrial gene content and total RNA count.
-3. Normalizing data with **SCTransform**.
-4. Annotating cells using the **SingleR** approach with a blueprint-encode reference.
+3. Pooling samples too small to normalize and integrate on their own.
+4. Normalizing data with **SCTransform**.
+5. Annotating cells using the **SingleR** approach with a blueprint-encode reference.
 
 ## Overview
 
@@ -550,7 +553,12 @@ preprocessor <- Preprocessor$new(
   mt_threshold = 25,
   min_rna = 1000,
   max_rna = 15000,
-  verbose = FALSE
+  verbose = FALSE,
+  do_filter = TRUE,
+  conserve_memory = FALSE,
+  variable_features_n = 16000,
+  sct_min_cells = 0,
+  min_sample_cells = 100
 )
 ```
 
@@ -565,17 +573,27 @@ preprocessor <- Preprocessor$new(
   )
   ```
 - `mt_threshold`  
-  A **numeric** threshold (as a percentage) for mitochondrial gene content. Cells with `percent.mt` above this value are discarded. Defaults to `25`.
+  A **numeric** threshold (as a percentage) for mitochondrial gene content. Cells are kept only if `percent.mt` is below this value. Defaults to `25`.
 - `min_rna`  
-  A **numeric** specifying the minimum `nCount_RNA` for retaining cells. Defaults to `1000`.
+  A **numeric**: cells are kept only if `nCount_RNA` is above this value. Defaults to `1000`.
 - `max_rna`  
-  A **numeric** specifying the maximum `nCount_RNA` for retaining cells. Defaults to `15000`.
+  A **numeric**: cells are kept only if `nCount_RNA` is below this value. Defaults to `15000`.
 - `verbose`  
   A **logical** indicating whether to print detailed log messages. Defaults to `FALSE`.
+- `do_filter`  
+  A **logical**: apply the cell filter above. Set `FALSE` for input that was already quality-filtered; `percent.mt` is still computed (SCTransform regresses it out), and SCTransform and SingleR still run. Defaults to `TRUE`.
+- `conserve_memory`  
+  Passed to `SCTransform(conserve.memory = )`. With `TRUE`, Seurat keeps residuals only for each sample's variable genes, which shrinks the gene space shared across samples at integration. Defaults to `FALSE`.
+- `variable_features_n`  
+  Passed to `SCTransform(variable.features.n = )`: the number of variable genes per sample, from which integration features are selected. Defaults to `16000`.
+- `sct_min_cells`  
+  Passed to `SCTransform(min_cells = )`: genes detected in fewer cells of a sample are dropped from that sample's SCT model. Defaults to `0` (no per-sample gene filter, so all samples keep the same genes).
+- `min_sample_cells`  
+  A **numeric**: samples with at most this many cells after filtering are pooled into one sample before normalization (its `id` becomes `"pooled_small_samples"`; each cell's original `id` is kept in `orig_sample`). If the pool itself has at most this many cells and other samples remain, it is merged into the smallest remaining sample, which keeps its `id`. Set to `0` to disable. Defaults to `100`. A sample in which no cell passes the filters is dropped; if no sample remains, preprocessing stops.
 
 **Details**  
 1. **Instantiates** a `Preprocessor` object with all user-defined thresholds.  
-2. **Retrieves** blueprint-encode reference data from `celldex::BlueprintEncodeData()` for SingleR-based annotation.
+2. **Retrieves** blueprint-encode reference data from `celldex::BlueprintEncodeData()` for SingleR-based annotation (downloaded on first use).
 
 **Value / Return**  
 - A **`Preprocessor`** object used to call `preprocess_data()`.
@@ -591,9 +609,10 @@ preprocessor <- Preprocessor$new(
 Performs the entire preprocessing workflow on each Seurat object in `seurat_list`, including:
 
 1. Calculating `percent.mt` (mitochondrial gene percentage).
-2. Filtering cells by `percent.mt`, `nCount_RNA` minimum/maximum.
-3. Running **SCTransform** for normalization.
-4. Annotating cells using **SingleR** with the blueprint-encode reference.
+2. Filtering cells by `percent.mt`, `nCount_RNA` minimum/maximum (unless `do_filter = FALSE`).
+3. Pooling small samples (`min_sample_cells`).
+4. Running **SCTransform** for normalization.
+5. Annotating cells using **SingleR** with the blueprint-encode reference.
 
 **Usage**  
 ```r
@@ -605,18 +624,19 @@ _None._ (Uses the fields set in `initialize()`.)
 
 **Details**  
 1. **Iterates** over each Seurat object in `seurat_list`.  
-2. **Calculates** mitochondrial gene percentages (`percent.mt`) via a private method.  
-3. **Filters** cells that exceed `mt_threshold` or fall outside `min_rna` to `max_rna`.  
-4. **Normalizes** each object with `SCTransform()`, controlling for total RNA count and mitochondrial content.  
-5. **Annotates** each cell with SingleR’s predicted “blueprint_labels” and “blueprint_pvals”.  
-6. Returns the updated list of Seurat objects, each now containing additional metadata.
+2. **Calculates** mitochondrial gene percentages (`percent.mt`, genes starting with `MT-`).  
+3. **Filters** cells (if `do_filter`): keeps cells with `percent.mt < mt_threshold` and `min_rna < nCount_RNA < max_rna`.  
+4. **Drops** samples left empty and **pools** samples with at most `min_sample_cells` cells (see `min_sample_cells`), so the returned list can be shorter than the input.  
+5. **Normalizes** each object with `SCTransform()` (residuals for all genes, `return.only.var.genes = FALSE`), regressing out `nCount_RNA` and `percent.mt`. Seurat uses `glmGamPoi` for this when it is installed.  
+6. **Annotates** each cell with SingleR (on the SCT counts) against the Blueprint/ENCODE main labels: `blueprint_labels` holds the predicted label and `blueprint_pruned_labels` SingleR's pruned label (`NA` where the assignment is low-confidence).  
+7. Returns the updated list of Seurat objects, each now containing additional metadata.
 
 **Value / Return**  
-- A **list** of **preprocessed** Seurat objects, each having new metadata fields (`percent.mt`, `blueprint_labels`, `blueprint_pvals`, etc.).
+- A **list** of **preprocessed** Seurat objects, each with an `SCT` assay and new metadata fields (`percent.mt`, `orig_sample`, `blueprint_labels`, `blueprint_pruned_labels`).
 
 **Side Effects**  
-- Prints diagnostic messages if `verbose` is `TRUE`.  
-- Raises an error (via `stop()`) if any single Seurat object fails in the process.
+- Prints a message per sample with the number of cells removed by the filter, and one when samples are pooled.  
+- Raises an error (via `stop()`) naming the sample if normalization or annotation fails for any sample.
 
 ---
 
@@ -735,22 +755,23 @@ integrated_seurat <- integrator$integrate_data()
 _None._ (This method relies on class fields specified at initialization.)
 
 **Details**  
-1. **Checks** the selected `integration_type`:
+1. **Single sample**: if `seurat_list` holds one object (e.g. after the Preprocessor pooled every sample into one), there is nothing to integrate. The object is returned with `DefaultAssay` set to `"SCT"` and its variable features cut to the top `nfeatures`; `integration_type` is not used.  
+2. Otherwise, **checks** the selected `integration_type`:
    - If `"seurat"`, runs a **Seurat-based** integration workflow:
-     1. **SelectIntegrationFeatures** to find top variable features.  
+     1. **SelectIntegrationFeatures** to find `nfeatures` integration features.  
      2. **PrepSCTIntegration** and `RunPCA` on each object.  
-     3. **FindIntegrationAnchors** using `rpca` reduction.  
-     4. **IntegrateData** to produce a merged Seurat object (SCT assay).  
-   - If `"fastMNN"`, runs **fastMNN** using `RunFastMNN()` on normalized data from each object.  
+     3. **FindIntegrationAnchors** using `rpca` reduction (`dims = 1:30`, `k.anchor = 20`, `reference`).  
+     4. **IntegrateData** (`dims = 1:30`) to produce a merged Seurat object with an `integrated` assay. It starts with `k.weight = 100`; if Seurat stops because too few anchor cells support that value and names a smaller usable one, integration is retried with that value (logged; a later merge step can lower it again), down to a minimum of 10. If even that is too high, it stops and suggests pooling small samples with a larger `min_sample_cells` in `Preprocessor$new()`.  
+   - If `"fastMNN"`, log-normalizes the RNA assay of each object, selects `nfeatures` variable features, and runs `RunFastMNN()`. The result's default assay is the scaled `mnn.reconstructed` assay (all its features variable); clustering is left to the `Clusterer`, as for the Seurat method. The SCT assay is left unchanged.  
    - If neither, raises an error.  
-2. **Returns** the integrated Seurat object, which you can then further analyze (e.g., run UMAP, clustering, differential expression, etc.).
+3. **Returns** the integrated Seurat object, which you can then further analyze (e.g., run UMAP, clustering, differential expression, etc.).
 
 **Value / Return**  
-A **Seurat object** containing the integrated assay and metadata.
+A **Seurat object** containing the integrated assay (or, for a single sample, the SCT assay) and metadata.
 
 **Side Effects**  
 - Prints messages about the progress if `verbose = TRUE`.  
-- Raises an error (`stop()`) if an unsupported integration method is selected.
+- Raises an error (`stop()`) if an unsupported integration method is selected, or (Seurat integration) if a sample has no RNA counts.
 
 ---
 
@@ -794,13 +815,13 @@ The **`Clusterer`** class facilitates clustering operations on integrated Seurat
 2. Perform neighbor finding and Louvain clustering across multiple resolutions.
 3. Identify an optimal clustering resolution via silhouette scores.
 4. Assign “best” clusters to the Seurat object.
-5. Detect top marker genes for each cluster.
+5. Detect top marker genes for each cluster, or top regulators for clusters of VIPER activity.
 
 ## Overview
 
 - **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
-- **Dependencies**: `R6`, `Seurat`, `dplyr`, `cluster`, `umap`, `pheatmap`, `ggplot2`
+- **Dependencies**: `R6`, `Seurat`, `dplyr`, `cluster`, `pheatmap`, `Hmisc`, `plyr`, `ggplot2`, `scales`
 
 The `Clusterer` class leverages some functionality from the [`Utils` class](#utils-class) for computing distance matrices (used in silhouette-score evaluation). It’s typically used after data integration to examine different granularity levels of clusters and to identify biologically relevant groupings.
 
@@ -811,7 +832,7 @@ The `Clusterer` class leverages some functionality from the [`Utils` class](#uti
 ### 1. `initialize()`
 
 **Description**  
-Sets up a `Clusterer` object with a target Seurat object, verbosity settings, a range of resolutions to test, and the PCA dimensions to use in clustering.
+Sets up a `Clusterer` object with a target Seurat object, verbosity settings, a range of resolutions to test, the PCA dimensions to use in clustering, and a random seed.
 
 **Usage**  
 ```r
@@ -819,7 +840,8 @@ clusterer <- Clusterer$new(
   seurat_obj,
   verbose = FALSE,
   resolutions = seq(0.1, 1, by = 0.1),
-  dims = 1:50
+  dims = 1:50,
+  seed = 1234
 )
 ```
 
@@ -835,7 +857,9 @@ clusterer <- Clusterer$new(
 - `resolutions`  
   A **numeric vector** of possible resolution values for **Louvain clustering**. Defaults to `seq(0.1, 1, by = 0.1)`.
 - `dims`  
-  A **numeric vector** specifying which PCA dimensions to use (for example, `1:30` to use the first 30 PCs). Defaults to `1:50`.
+  A **numeric vector** specifying which PCA dimensions to use (for example, `1:30` to use the first 30 PCs). Defaults to `1:50`. `run_clustering()` drops dimensions beyond the number of components PCA returns.
+- `seed`  
+  A **numeric** RNG seed, set at the start of `run_clustering()` and of `calc_silhouette_scores()` (whose subsampling of cells is random) and used as the `random.seed` of `find_top_regulators()`, so the chosen resolution and markers are reproducible. Defaults to `1234`.
 
 **Details**  
 - Storing multiple resolutions lets you evaluate different cluster granularities via **silhouette scores** and pick the best resolution automatically.
@@ -865,7 +889,7 @@ _None._ (Uses the fields in `initialize()`.)
 1. **RunPCA** using the variable features.  
 2. **RunUMAP** to embed the data into a 2D space for visualization.  
 3. **FindNeighbors** on the PCA embeddings (dimensions set in `dims`).  
-4. **FindClusters** across all `resolutions`, assigning each cell to multiple cluster columns in the Seurat object’s metadata (e.g., `integrated_snn_res.0.1`, `integrated_snn_res.0.2`, etc.).
+4. **FindClusters** (Louvain, `algorithm = 1`) across all `resolutions`, assigning each cell to multiple cluster columns in the Seurat object’s metadata, named `<DefaultAssay>_snn_res.<resolution>` (e.g., `integrated_snn_res.0.1`, `integrated_snn_res.0.2`, etc.).
 
 **Value / Return**  
 - The **Seurat object** (same as `self$seurat_obj`), updated with:
@@ -896,7 +920,7 @@ sd_scores <- sil_results$sd_scores
 _None._ (Uses the resolutions from initialization and the PCA dimensions via `self$dims`.)
 
 **Details**  
-1. Extracts the cluster assignments for each resolution.  
+1. Extracts the cluster assignments for each resolution (the `<DefaultAssay>_snn_res.*` columns; stops if there are none).  
 2. Subsamples cells (max 1000) multiple times (100 by default).  
 3. Computes **1 - Pearson correlation** distance on the chosen PCA embeddings.  
 4. Calculates silhouette widths for each resolution.  
@@ -930,7 +954,7 @@ seurat_obj <- clusterer$set_best_clusters(best_resolution)
   A **numeric** indicating which resolution to select. Typically, you supply the `best_resolution` from `calc_silhouette_scores()`.
 
 **Details**  
-1. Looks up the appropriate metadata column (e.g., `integrated_snn_res.0.3`) based on `best_resolution`.  
+1. Looks up the metadata column `<DefaultAssay>_snn_res.<best_resolution>` (e.g., `integrated_snn_res.0.3`); stops, listing the available columns, if it does not exist.  
 2. Moves that column to `seurat_clusters` for standard usage in Seurat.  
 3. Sets **`Idents`** to the same cluster IDs.
 
@@ -950,7 +974,7 @@ Identifies the top marker genes for each cluster by performing a simple log fold
 **Usage**  
 ```r
 top_genes_df <- clusterer$find_top_genes(
-  assay_name = "SCT",
+  assay_name = NULL,
   n_top_genes = 5,
   logfc_threshold = 0.25
 )
@@ -958,15 +982,15 @@ top_genes_df <- clusterer$find_top_genes(
 
 **Arguments**  
 - `assay_name`  
-  A **character** string specifying which assay to use (e.g., `"SCT"`, `"RNA"`). Defaults to `"SCT"`.
+  A **character** string specifying which assay to use (e.g., `"SCT"`, `"RNA"`). Defaults to `NULL`, which uses the object's `DefaultAssay` (after Seurat integration, `"integrated"`); pass `"SCT"` explicitly for gene-expression markers, as `main_workflow.r` does.
 - `n_top_genes`  
   A **numeric** specifying how many top genes to return for each cluster. Defaults to `5`.
 - `logfc_threshold`  
   A **numeric** threshold for the minimum average log2 fold change. Genes must exceed this difference to be considered markers. Defaults to `0.25`.
 
 **Details**  
-1. **Extracts** scaled data from the specified assay.  
-2. **Separates** cells into cluster vs. non-cluster groups for each cluster.  
+1. **Extracts** the `scale.data` layer of the specified assay.  
+2. **Separates** cells into cluster vs. non-cluster groups for each cluster (the active `Idents`).  
 3. **Computes** average logFC for each gene (mean cluster expression minus mean “all other” expression).  
 4. **Filters** by `logfc_threshold` and returns the top `n_top_genes` based on the largest logFC.
 
@@ -978,6 +1002,48 @@ A **data frame** with columns:
 
 **Side Effects**  
 - None. It merely returns a table of candidate marker genes.
+
+---
+
+### 6. `find_top_regulators()`
+
+**Description**  
+Finds the top regulators of each cluster when the Clusterer holds VIPER activity (NES) as its default assay, as in Step 7 of `main_workflow.r`. It is the activity counterpart of `find_top_genes()`.
+
+**Usage**  
+```r
+markers <- clusterer$find_top_regulators(
+  n_top_genes = 5,
+  max_cells_per_ident = 500,
+  assay_name = NULL,
+  regulator_classes = NULL
+)
+top <- markers$top
+all <- markers$all
+```
+
+**Arguments**  
+- `n_top_genes`  
+  A **numeric**: regulators kept per cluster (per cluster and class when `regulator_classes` is given). Defaults to `5`.
+- `max_cells_per_ident`  
+  A **numeric**: cells sampled per cluster for the test (`FindAllMarkers(max.cells.per.ident = )`). Defaults to `500`.
+- `assay_name`  
+  A **character** assay name. Defaults to `NULL`, which uses the object's `DefaultAssay`.
+- `regulator_classes`  
+  An optional **named list** of gene vectors, e.g. the regulator lists `list(tfs = ..., cotfs = ..., sig = ..., surface = ...)` read with `readLines()`. When given, each regulator is assigned a class (a gene in several lists takes the first list that contains it; genes in none are `"other"`) and regulators are ranked within each cluster and class, so the large signalling and surface lists do not crowd out transcription factors. Defaults to `NULL` (rank within each cluster only).
+
+**Details**  
+1. Runs `FindAllMarkers()` on the `data` layer with `only.pos = TRUE`, `test.use = "t"`, `min.pct = 0`, `logfc.threshold = 0`, a plain mean (`mean.fxn = rowMeans`) and `fc.name = "avg_diff"`, so the effect size is the difference in mean NES between a cluster and all other cells, not a log fold change. `random.seed` is the Clusterer's `seed`.  
+2. Stops if no markers are returned (e.g. a single cluster).  
+3. Keeps the `n_top_genes` regulators with the largest `avg_diff` per cluster (and class), dropping repeated cluster/regulator pairs.
+
+**Value / Return**  
+A **list** with:
+- `top`: the selected regulators (columns of `FindAllMarkers()`, including `cluster`, `gene` and `avg_diff`, plus `class` when `regulator_classes` is given).
+- `all`: the full marker table (`main_workflow.r` writes it to `viper_cluster_markers.csv`).
+
+**Side Effects**  
+- Prints the number of regulators tested and kept.
 
 ---
 
@@ -993,7 +1059,8 @@ clusterer <- Clusterer$new(
   seurat_obj = integrated_seurat,
   verbose = TRUE,           # Print progress
   resolutions = seq(0.1, 1, 0.1),
-  dims = 1:30               # Use first 30 PCs
+  dims = 1:30,              # Use first 30 PCs
+  seed = 1234               # Reproducible resolution choice
 )
 
 # 2. Run the clustering pipeline
@@ -1188,7 +1255,7 @@ plotter$plot_umap_with_labels()
 _None._
 
 **Details**  
-1. Calls a private function to **filter** blueprint labels by p-value and frequency.  
+1. Calls a private function that sets `refined_labels` to `blueprint_labels`, then to `NA` where SingleR's pruned label is `NA` (low-confidence assignment; `blueprint_pruned_labels`, if present) and for labels with fewer than 50 cells.  
 2. Plots a labeled UMAP using `"refined_labels"`.  
 3. Saves as `umap_refined_labels.png` in `plot_output_path`.
 
@@ -1196,7 +1263,7 @@ _None._
 _None._ The plot is saved to disk.
 
 **Side Effects**  
-- **Stops** with an error if `blueprint_labels` or `blueprint_pvals` are missing.  
+- **Stops** with an error if `blueprint_labels` is missing.  
 - Writes a `umap_refined_labels.png` file.
 
 ---
@@ -1213,7 +1280,9 @@ plotter$plot_gene_heatmap(
   genes_by_cluster = TRUE,
   n_top_genes_per_cluster = 5,
   color_palette = NULL,
-  scaled = TRUE
+  scaled = TRUE,
+  assay = NULL,
+  max_cells = 10000
 )
 ```
 
@@ -1228,10 +1297,14 @@ plotter$plot_gene_heatmap(
   A **character vector** of custom colors for cluster annotation. By default, uses `hue_pal` from **`scales`**.  
 - `scaled`  
   A **logical** indicating if data is already scaled. If `FALSE`, row-wise z-score scaling is applied within the function.
+- `assay`  
+  A **character** assay whose `scale.data` layer is plotted. Defaults to `NULL`, which uses the object's `DefaultAssay`; `main_workflow.r` passes `"SCT"` for gene expression, and the VIPER assay is the default after Step 7.
+- `max_cells`  
+  A **numeric**: at most this many cells (columns) are drawn, sampled at random with a fixed seed so the same object gives the same figure. Defaults to `10000`.
 
 **Details**  
-1. Subsets the **SCT**-based scaled data (or raw data, then scales if `scaled=FALSE`).  
-2. Orders columns by cluster, coloring columns by cluster identity.  
+1. Reads the `scale.data` layer of `assay` (stops if it is empty) and keeps the requested genes found there (warning about, and listing, the others; stops if none are found); samples up to `max_cells` cells; z-scores each row if `scaled = FALSE`.  
+2. Orders columns by `seurat_clusters`, coloring columns by cluster identity.  
 3. Optionally uses a row annotation if `genes_by_cluster` is `TRUE`.  
 4. Generates a **pheatmap** with user-defined or auto-generated color palette.  
 5. Saves the heatmap to **`gene_heatmap.png`**.
@@ -1333,23 +1406,21 @@ rm(plotter)
 
 # `MetacellGenerator` Class
 
-The **`MetacellGenerator`** class produces **metacell matrices** from single-cell data stored in a Seurat object. These metacell matrices are especially useful for ARACNe analysis, where they can help reduce noise from individual cells and highlight gene–gene regulatory interactions more robustly.
+The **`MetacellGenerator`** class builds the **metacell matrices** that ARACNe3 infers networks from. A metacell sums the counts of a cell and its most similar cells, which raises the sequencing depth of each profile so that gene–gene dependencies can be estimated.
 
 ## Overview
 
 - **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
-- **Dependencies**: `R6`, `Seurat`, `ggplot2`, `reshape2`  
-- **Utilities**: Relies on an internal instance of **`Utils`** for computing distance matrices (used in the metacell construction process).
+- **Dependencies**: `R6`, `Seurat`, `Matrix`  
+- **Utilities**: Uses **`Utils`** to validate arguments.
 
-A “metacell” here is an aggregated cell profile formed by summing the counts of a cell and its nearest neighbors in order to **smooth** and **denoise** single-cell data. One metacell is built per cell, so neighboring metacells share most of their cells.
+For each group of cells (by default, each broad lineage plus all cells; see `generate_network_groups()`):
 
-For that reason, the matrix used for ARACNe is **not** the full set of metacells. For each cluster it is a random subsample of `sub_size` metacells (200 by default), normalized to counts per million (CPM):
-
-- **Subsampling** keeps the overlap between metacells low. ARACNe3's significance test assumes independent samples; heavily overlapping metacells violate that assumption and let many false edges through.
-- **CPM normalization** removes differences in sequencing depth between metacells. ARACNe3 requires depth-normalized input: step 1 of its README is *"Normalize a gene expression profile for sequencing depth in each sample (CPM, TPM, etc.)"*, because it rank-transforms each gene across samples, and depth differences would change those ranks.
-
-Subsampling reduces overlap the most when a cluster is much larger than `sub_size`. For clusters only slightly larger than `sub_size`, most metacells are kept and overlap remains.
+- **Metacell size follows UMI depth.** Each metacell pools `cells_per_metacell = max(min_cells_per_metacell, ceiling(target_depth / mean UMIs per cell))` cells, so that metacells average at least `target_depth` UMIs (10,000 by default) and pool at least `min_cells_per_metacell` cells (6 by default: a cell and its 5 nearest neighbours, the size of earlier versions). Depth is each cell's observed UMI count (`nCount_RNA`). Data of 1,667 or more UMIs per cell get 6-cell metacells; shallower data get larger ones (e.g. 1,000 UMIs per cell: 10 cells; 500: 20 cells). Without the floor (`min_cells_per_metacell = 1`, the rule of the Califano lab's pyviper, `pp.repr_metacells(min_median_depth = 10000)`, and the original PISCES recommendation) deep data get one cell per metacell (no pooling). A fixed size can be set instead with `num_neighbors`.
+- **Members**: a metacell is a randomly drawn seed cell plus its `cells_per_metacell - 1` nearest neighbours in the same group (highest Pearson correlation of SCT-corrected counts); their SCT-corrected counts are summed.
+- **Independent samples**: ARACNe3's significance test assumes independent samples. At most `sub_size` metacells (1,000) are built per group, and `max_overlap = 1` further caps them at `n / cells_per_metacell`, so each cell is used in at most one metacell on average. Groups left with fewer than `min_metacells` (100) metacells are skipped.
+- **Normalisation**: every metacell is normalised to counts per million (CPM), as ARACNe3 requires depth-normalised input.
 
 ---
 
@@ -1357,154 +1428,113 @@ Subsampling reduces overlap the most when a cluster is much larger than `sub_siz
 
 ### 1. `initialize()`
 
-**Description**  
-Instantiates a `MetacellGenerator` object, storing references to a Seurat object and a base output path for saving results.
-
 **Usage**  
 ```r
-metacell_gen <- MetacellGenerator$new(
-  seurat_obj,
-  base_output_path
-)
+metacell_gen <- MetacellGenerator$new(seurat_obj, base_output_path, seed = 42)
 ```
 
 **Arguments**  
-- `seurat_obj`  
-  A **Seurat** object containing single-cell data (ideally with SCT counts in `seurat_obj[["SCT"]]@counts`).  
-  *Example:*  
-  ```r
-  integrated_seurat
-  ```
-- `base_output_path`  
-  A **character** string specifying the path where all outputs (e.g., metacell files) will be saved.  
-  *Example:*  
-  ```r
-  "/path/to/output"
-  ```
-
-**Details**  
-- Keeps a reference to the `seurat_obj` for extracting cluster assignments and expression data.  
-- Uses an internal `Utils$new()` object to compute distance matrices for metacell creation.
-
-**Value / Return**  
-A **`MetacellGenerator`** object.
-
-**Side Effects**  
-_None._ No metacell generation occurs until `generate_metacell_matrices()` is called.
+- `seurat_obj`: a **Seurat** object with an `SCT` assay (counts layer), `seurat_clusters`, and each cell's UMI count in `nCount_RNA` (otherwise the `RNA` assay counts are summed).  
+- `base_output_path`: folder where the metacell matrices and their summary are saved.  
+- `seed`: a **whole number** seeding the choice of seed cells, so reruns build the same metacells. Your session's random number stream is restored afterwards. `NULL` draws from the session's current random state. Defaults to `42`.
 
 ---
 
 ### 2. `generate_metacell_matrices()`
 
 **Description**  
-Produces the ARACNe input matrix **per cluster** from the Seurat object: `sub_size` randomly chosen metacells, CPM-normalized (see the [overview](#metacellgenerator-class) for why). It also saves every metacell of the cluster, as raw counts, for reference.
+Builds the ARACNe input matrix for every group of cells defined by a metadata column.
 
 **Usage**  
 ```r
 metacell_matrices <- metacell_gen$generate_metacell_matrices(
-  out_name = "metacell",
-  size_thresh = 50,
-  num_neighbors = 5,
-  sub_size = 200,
-  seed = 42
+  out_name = "metacell", size_thresh = 50, target_depth = 10000,
+  num_neighbors = NULL, min_cells_per_metacell = 6, sub_size = 1000,
+  max_overlap = 1, min_metacells = 100, group_by = "seurat_clusters", allow_empty = FALSE,
+  depth_col = "nCount_RNA"
 )
 ```
 
 **Arguments**  
-- `out_name`  
-  A **character** string used as the file prefix when saving metacell matrices, and in the names of the returned list. Defaults to `"metacell"`.
-- `size_thresh`  
-  A **numeric** cluster-size cutoff: clusters with `size_thresh` cells **or fewer** are skipped. Defaults to `50`.
-- `num_neighbors`  
-  A **numeric** controlling how many nearest neighbors are summed with each cell to build its metacell. Defaults to `5` (six cells per metacell).
-- `sub_size`  
-  A **whole number**: how many metacells are kept per cluster for ARACNe, i.e. the number of samples ARACNe sees for that cluster. Clusters with no more than `sub_size` cells keep all of their metacells. Defaults to `200`.
-- `seed`  
-  A **whole number** seeding the random subsample, so reruns select the same metacells. Your session's random number stream is restored afterwards, so this has no effect on later random draws. Use `NULL` to draw from the session's current random state instead. Defaults to `42`.
-
-**Details**  
-1. **Extracts** expression data (`["SCT"]@counts`) and cluster labels (`seurat_clusters`).  
-2. **Groups** cells by cluster, skipping clusters with `size_thresh` cells or fewer.  
-3. **Builds** one metacell per cell by summing the counts of the cell and its `num_neighbors` nearest neighbors within the cluster (distance: **1 - Pearson correlation**).  
-4. **Saves** every metacell, as raw summed counts, as the `_all` files. These are for reference only and are not used by ARACNe.  
-5. **Subsamples** `sub_size` metacells at random (if the cluster has more), **normalizes** them to CPM, and saves them as the `_sub` files.  
-6. **Returns** the `_sub` matrices.
+- `out_name`: prefix of the saved files.  
+- `size_thresh`: groups with this many cells or fewer are skipped.  
+- `target_depth`: mean UMIs per metacell to reach (default 10,000); sets the metacell size per group when `num_neighbors` is `NULL`.  
+- `num_neighbors`: `NULL` (default) for depth-based size; a whole number for a fixed size (each metacell sums a seed cell and this many neighbours; earlier versions used 5).  
+- `min_cells_per_metacell`: floor on the depth-based size (default 6; 1 = none, deep groups then get single-cell metacells). Cannot be combined with `num_neighbors`.  
+- `sub_size`: the maximum number of metacells per group (must be at least `min_metacells` when `max_overlap` is set).  
+- `max_overlap`: cap so that each cell is used in at most this many metacells on average (default 1); `NULL` disables it.  
+- `min_metacells`: groups left with fewer metacells are skipped (with `max_overlap`).  
+- `group_by`: metadata column defining the groups.  
+- `allow_empty`: return an empty list instead of stopping when no group is large enough.  
+- `depth_col`: metadata column with each cell's raw UMI count (default `nCount_RNA`; if that column is absent, the RNA counts are summed). Another column name must exist when the depth rule is used. With a fixed `num_neighbors`, depth is optional (reported only).
 
 **Value / Return**  
-- A **named list** with one matrix (genes x metacells) per kept cluster: the subsampled, CPM-normalized metacells, identical to the `_sub` files. The names are `"{out_name}_clust-{i}"`.  
-- Pass this list to [`Runner$new()`](#runner-class) as `metacell_mat`; ARACNe runs on exactly these matrices.
+A **named list** (one entry per kept group) of CPM-normalised metacell matrices (genes x metacells). Pass it to [`Runner$new()`](#runner-class); ARACNe3 runs on exactly these matrices.
 
 **Side Effects**  
-- Four files per cluster are written to **`base_output_path`**:
-  - `"{out_name}_clust-{i}-metaCells_sub.rds"` and `".tsv"`: the ARACNe input, as returned.  
-  - `"{out_name}_clust-{i}-metaCells_all.rds"` and `".tsv"`: every metacell, raw counts, for reference only.  
-- `i` numbers the clusters that were kept (1, 2, ...). It is **not** the `seurat_clusters` label.  
-- The `.tsv` files have a header row `gene` followed by the metacell (cell) names.
+- Saves the list as `{out_name}_matrices.rds` and a per-group summary as `{out_name}_summary.csv` in `base_output_path`: cells, mean and median UMIs per cell, cells per metacell, number of metacells, mean reuse of each cell, and the mean and median UMIs of the metacells. The same rows are appended to the `summary` field.  
+- Stops with the number of cells needed if no group is large enough (score small datasets with precomputed regulons, `regulon_library`).
+
+---
+
+### 3. `generate_network_groups()`
+
+**Description**  
+Builds the metacells for the default PISCES network groups: one network per broad lineage plus one network from all cells. Each SingleR Blueprint/ENCODE main label maps to a lineage: `lymphoid` (B-cells, CD4+ T-cells, CD8+ T-cells, NK cells), `myeloid` (DC, Eosinophils, Macrophages, Monocytes, Neutrophils), `progenitor` (HSC, Erythrocytes), `endothelial` (Endothelial cells), `epithelial` (Epithelial cells, Keratinocytes), `stromal` (Adipocytes, Chondrocytes, Fibroblasts, Mesangial cells, Myocytes, Pericytes, Skeletal muscle, Smooth muscle) or `neural` (Astrocytes, Neurons, Melanocytes); any other label maps to `other`. Each expression cluster (`seurat_clusters`) then takes the most frequent lineage of its cells, and all its cells are assigned that lineage.
+
+**Usage**  
+```r
+metacell_matrices <- metacell_gen$generate_network_groups(
+  mode = "lineage_all", label_col = "blueprint_labels", ...
+)
+```
+
+**Arguments**  
+- `mode`: one of  
+  - `"lineage_all"` (default): one network per lineage plus one from all cells. If one lineage holds at least 95% of the cells, its network would repeat the all-cells network, so only the all-cells network is built. Lineages too small for metacells are skipped without error (the all-cells network is kept).  
+  - `"lineage"`: one network per lineage.  
+  - `"all"`: one network from all cells.  
+  - `"clusters"`: one network per expression cluster (`seurat_clusters`).  
+- `label_col`: metadata column with the SingleR labels (used by the lineage modes; default `"blueprint_labels"`).  
+- `...`: passed to `generate_metacell_matrices()`, e.g. `target_depth`, `min_cells_per_metacell`, `sub_size`, `max_overlap`. `out_name`, `group_by` and `allow_empty` are set by this method and cannot be passed through `...` (R stops with "formal argument matched by multiple actual arguments").
+
+**Value / Return**  
+A named list of metacell matrices: `"all"` for the all-cells network, lineage names (e.g. `"lymphoid"`), or cluster names.
+
+**Side Effects**  
+- Adds an `all_cells` metadata column (`"all"` for every cell) and, in the lineage modes, a `lineage` column to the generator's `seurat_obj`.  
+- Calls `generate_metacell_matrices()` once per grouping with `out_name = paste0("metacell_", <grouping>)`, so the files in `base_output_path` are `metacell_all_cells_matrices.rds` / `metacell_all_cells_summary.csv`, `metacell_lineage_matrices.rds` / `metacell_lineage_summary.csv`, and, for `mode = "clusters"`, `metacell_seurat_clusters_matrices.rds` / `metacell_seurat_clusters_summary.csv`.  
+- Stops if `label_col` is missing in a lineage mode, if `mode` is unknown, or if no group is large enough.
 
 ---
 
 ## Example Usage
 
 ```r
-# ---------------------------------------------------------------
-# Example: Generating metacell matrices for ARACNe
-# ---------------------------------------------------------------
+metacell_gen <- MetacellGenerator$new(integrated_seurat, "/path/to/output")
 
-# 1. Suppose we have an integrated, clustered Seurat object
-#    with default 'seurat_clusters' and SCT counts
-my_seurat <- integrated_seurat  # or any other Seurat object
+# Default: lineage networks plus an all-cells network; metacells of
+# >= 10,000 UMIs on average, up to 1,000 per group, each cell used at most once
+metacell_matrices <- metacell_gen$generate_network_groups(mode = "lineage_all")
 
-# 2. Instantiate the MetacellGenerator
-metacell_gen <- MetacellGenerator$new(
-  seurat_obj = my_seurat,
-  base_output_path = "/path/to/output"
-)
-
-# 3. Create metacell matrices:
-#    - Only consider clusters with more than 50 cells
-#    - Each cell is summed with its 5 nearest neighbors
-#    - Keep 200 randomly chosen metacells per cluster for ARACNe
-#    - Seed the choice so reruns select the same metacells
-metacell_matrices <- metacell_gen$generate_metacell_matrices(
-  out_name = "my_metacells",
-  size_thresh = 50,
-  num_neighbors = 5,
-  sub_size = 200,
-  seed = 42
-)
-
-# 4. Check the returned list: one CPM-normalized matrix per cluster
-names(metacell_matrices)      # "my_metacells_clust-1", "my_metacells_clust-2", ...
-sapply(metacell_matrices, ncol)  # 200, or fewer for clusters under 200 cells
+metacell_gen$summary          # cells per metacell and metacell depth per group
+sapply(metacell_matrices, ncol)
 colSums(metacell_matrices[[1]])[1:3]  # each metacell sums to 1e6 (CPM)
-
-# 5. Cleanup if desired
-rm(metacell_gen)
 ```
 [Back to Table of Contents](#table-of-contents)
 
 
 # `Runner` Class
 
-The **`Runner`** class orchestrates the **ARACNe** and **VIPER** analyses on metacell expression data. It encapsulates the logic for:
-
-1. Preparing expression files and regulator lists for ARACNe.
-2. Executing ARACNe3 in a systematic way (optionally in parallel threads).
-3. Processing ARACNe outputs into regulon objects compatible with VIPER.
-4. Running VIPER to compute activity scores for regulators.
+The **`Runner`** class runs **ARACNe3** on the metacell matrices, converts the networks into regulons, and infers protein activity with **VIPER**. Passing all networks to `viper()` at once gives metaVIPER: each regulator's NES is the |NES|-weighted mean over the networks that contain it.
 
 ## Overview
 
 - **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
-- **Dependencies**: `R6`, `Seurat`, `viper` (for creating regulons and running VIPER)
+- **Dependencies**: `R6`, `Seurat`, `viper`
 
-A typical usage scenario is that you’ve already generated **metacell matrices** (one per cluster) with the [`MetacellGenerator`](#metacellgenerator-class), and now you want to:  
-1. Run **ARACNe** on those matrices to reconstruct gene regulatory networks.  
-2. Convert the results to **regulon** objects.  
-3. Run **VIPER** to get regulon activity scores, which can be integrated into your Seurat object for further analysis.
-
-ARACNe runs on **exactly the matrices passed to the Runner**: the list returned by `generate_metacell_matrices()`, i.e. the subsampled, CPM-normalized metacells of each cluster. `Runner` does not search the output folder for input files, and `run_viper()` reads only the networks produced for those matrices, so files left behind by earlier runs are never mixed in.
+ARACNe3 runs on **exactly the matrices passed to the Runner**, and `run_viper()` reads only the networks produced for those matrices and regulator sets, so files left behind by earlier runs are never mixed in. The VIPER signature covers every gene of the SCT assay with nonzero values: the SCT `data` layer (log-corrected counts) z-scored gene by gene within each sample (`id`; one sample if the column is absent). The integrated assay is not used.
 
 ---
 
@@ -1512,179 +1542,81 @@ ARACNe runs on **exactly the matrices passed to the Runner**: the list returned 
 
 ### 1. `initialize()`
 
-**Description**  
-Constructs a new `Runner` object with all the parameters required for ARACNe–VIPER analysis, including:
-
-- Paths to ARACNe binary, regulator files, and output directories.  
-- The metacell matrices to be analyzed.  
-- The Seurat object from which you’ll extract expression data for VIPER.
-
 **Usage**  
 ```r
 runner <- Runner$new(
-  metacell_mat,
-  base_output_path,
-  aracne_binary_path,
-  aracne_output_path,
-  regulator_files,
-  seurat_obj,
-  viper_output_path,
-  threads = 4,
-  seed = 42,
-  num_subnets = 1
+  metacell_mat, base_output_path, aracne_binary_path, aracne_output_path,
+  regulator_files, seurat_obj, viper_output_path,
+  threads = 4, seed = 42, aracne_args = "-x 10", viper_cores = min(threads, 8),
+  viper_chunk_size = 2000, regulon_library = NULL, aracne_jobs = 1,
+  extra_regulons = NULL, extra_regulons_mode = c("separate", "merge"),
+  num_subnets = NULL
 )
 ```
 
 **Arguments**  
-- `metacell_mat`  
-  The **named list** of metacell matrices returned by [`generate_metacell_matrices()`](#2-generate_metacell_matrices). Each matrix (numeric, genes x metacells, with unique gene names) is used as-is as one ARACNe input, and its name identifies that input's files.  
-- `base_output_path`  
-  A **character** string for the overall output folder.  
-- `aracne_binary_path`  
-  A **character** string for the location of the ARACNe3 executable.  
-- `aracne_output_path`  
-  A **character** specifying where ARACNe outputs (networks, consolidated results) should be written.  
-- `regulator_files`  
-  A **named list** of regulator file paths. Example:  
-  ```r
-  list(
-    tfs = "path/to/tfs-hugo.txt",
-    cotfs = "path/to/cotfs-hugo.txt",
-    ...
-  )
-  ```  
-- `seurat_obj`  
-  A **Seurat object** from which VIPER will pull expression data (in the `"integrated"` assay by default, layer = `"scale.data"`).  
-- `viper_output_path`  
-  A **character** specifying where VIPER outputs should be written.  
-- `threads`  
-  A **whole number** of threads ARACNe can use. Defaults to `4`.  
-- `seed`  
-  A **whole number** seed passed to ARACNe3 for reproducibility. Defaults to `42`.  
-- `num_subnets`  
-  A **whole number**: how many subnetworks ARACNe3 builds and consolidates into each network (ARACNe3's `-x` option). Each subnetwork is inferred from a different random 63% of the metacells, and the consolidated network scores every edge by how many subnetworks recovered it. Defaults to `1`, ARACNe3's own default. With `1`, every edge of the consolidated network has the same p-value; larger values (e.g. `10`) give more robust networks and informative edge p-values, at a run time proportional to `num_subnets`. VIPER uses only the regulator, target and mutual-information columns, so it runs with any value.
+- `metacell_mat`: the named list from `MetacellGenerator` (an empty list when scoring with `regulon_library`). Names are made file-safe for run ids and file names (characters other than letters, digits, `.`, `_`, `+` and `-` become `_`) and must stay distinct after that; regulator-set names (the names of `regulator_files`) are treated the same way. The Runner stops if two names collide.  
+- `base_output_path`: where regulon objects are saved.  
+- `aracne_binary_path`: the ARACNe3 executable.  
+- `aracne_output_path`: where ARACNe3 inputs and networks are written.  
+- `regulator_files`: a named list of regulator lists, e.g. `list(tfs = ..., cotfs = ..., sig = ..., surface = ...)`.  
+- `seurat_obj`: the Seurat object to score (SCT assay; `id` for samples).  
+- `viper_output_path`: where `viper_results.rds` (and, with `extra_regulons` in `"separate"` mode, `viper_results_curated.rds`) is written.  
+- `threads`: a whole number. It is split evenly across the concurrent ARACNe3 runs (`aracne_jobs`; each run gets `floor(threads / concurrent runs)` threads, at least 1, and there are never more concurrent runs than `threads`), caps the workers that build regulons at `min(threads, 8)`, and sets the `viper_cores` default. Defaults to `4`.  
+- `seed`: ARACNe3's seed only (a whole number from 0 to 2^31 - 1); it does not seed VIPER or R. A run retried after an ARACNe3 abort uses `seed + attempt - 1`. Defaults to `42`.  
+- `aracne_args`: extra ARACNe3 arguments (default `"-x 10"`: 10 subnetworks).  
+- `num_subnets`: optional number of subnetworks (`-x`); replaces any `-x` in `aracne_args`.  
+- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`. ARACNe3 with more than one thread is not bit-reproducible for a given seed; set `aracne_jobs = threads` (one thread per run) when networks must be reproduced exactly. Defaults to `1`.  
+- `viper_cores`, `viper_chunk_size`: parallel VIPER workers (default `min(threads, 8)`) and the maximum number of cells per task (default 2,000; `NULL`: one chunk per worker). Each worker uses one BLAS thread when `RhpcBLASctl` is installed.  
+- `regulon_library`: precomputed pruned regulon `.rds` files to score with instead of new networks.  
+- `extra_regulons`, `extra_regulons_mode`: optional curated regulons (e.g. CollecTRI): a data frame or `.csv`/`.tsv` path with columns `source` (or `tf`), `target` and optionally `weight` (its sign is the mode of regulation). `"separate"` (default) scores them on their own into `viper_results_curated.rds`; `"merge"` adds them to metaVIPER as one more network.
 
-**Details**  
-- Validates `threads`, `seed` and `num_subnets`, then stores all parameters in fields for subsequent steps.  
-- If you have multiple regulator files, ARACNe will be run for each regulator set.
-
-**Value / Return**  
-A **`Runner`** object configured to run ARACNe and VIPER.
-
-**Side Effects**  
-_None._ Actual computation happens in `run_aracne()` and `run_viper()`.
+Validates `threads`, `seed`, `aracne_jobs`, `viper_cores`, `viper_chunk_size`, `num_subnets` and that every `regulon_library` file exists.
 
 ---
 
 ### 2. `run_aracne()`
 
-**Description**  
-Runs ARACNe3 on each metacell matrix in `metacell_mat`, once per regulator set. Results are saved to **`aracne_output_path`** under subfolders named after the regulator set and matrix name.
+Validates the metacell matrices (a non-empty, uniquely named list of numeric matrices with gene and metacell names) and the regulator files, writes each matrix to `{aracne_output_path}/inputs/clust-{name}.tsv`, and runs ARACNe3 once per matrix and regulator set into `{aracne_output_path}/{reg}_clust-{name}/` (`{reg}` and `{name}` in their file-safe form; the folder is emptied first):
 
-**Usage**  
-```r
-runner$run_aracne()
-```
+`ARACNe3 -e <input> -r <regulators> -o <folder> --runid {reg}_clust-{name} --threads <t> --seed <seed> <aracne_args>`
 
-**Arguments**  
-_None._ (Uses fields set during `initialize()`.)
-
-**Details**  
-1. **Validates** `metacell_mat` (a non-empty, uniquely named list of numeric matrices with unique gene names) and `regulator_files` (uniquely named, files exist).  
-2. **Writes** each matrix to `{aracne_output_path}/{name}_for_aracne.tsv` in ARACNe3's input format: a header line with an empty first cell followed by the metacell names, then one line per gene.  
-3. For each regulator set `reg`, **clears** the folder `{aracne_output_path}/{reg}_{name}/` (so no files from an earlier run remain) and **runs** ARACNe3 into it:  
-   `ARACNe3 -e <input> -r <regulators> -o <folder> --threads <threads> --seed <seed> -x <num_subnets>`  
-4. **Stops** with an error if ARACNe3 exits with a non-zero status or does not write its consolidated network.
-
-**Value / Return**  
-_None._ Results are written to disk in subfolders of `aracne_output_path`; the network used downstream is `{reg}_{name}/consolidated-net_defaultid.tsv`.
-
-**Side Effects**  
-- Writes the ARACNe input files and output folders described above.  
-- ARACNe3 caches its null model in a hidden `.ARACNe3_cached` folder in the current working directory and reuses it for inputs with the same number of metacells.
+Up to `aracne_jobs` runs execute at once, with `threads` split between them. Each run uses its own working directory (ARACNe3 caches its null model there; the cache is removed afterwards). Only an ARACNe3 abort (exit status 134, or `std::out_of_range` in its error output) is retried, up to twice, from a fresh cache with seed `seed + attempt - 1`; the error output of each failed attempt is kept as `aracne3.attempt<i>.stderr` and a warning names the retried runs. Any other failure stops at once. The Runner stops if ARACNe3 still fails or writes no consolidated network (`consolidated-net_{reg}_clust-{name}.tsv`). Returns the network paths invisibly (also stored in `aracne_files`).
 
 ---
 
 ### 3. `run_viper()`
 
-**Description**  
-Conducts VIPER analysis on the ARACNe output to infer regulator activity. It generates **regulon objects** from ARACNe `.tsv` files and then calls `viper()` on them. Results are saved under `viper_output_path`.
+1. Builds the VIPER signature (see the overview).  
+2. Reads this Runner's networks: those written by `run_aracne()` (or set in `aracne_files`), otherwise the networks expected for this Runner's matrices and regulator sets, stopping if any is missing; or the `regulon_library`.  
+3. Converts each network to a regulon (`aracne2regulon`, mode of regulation estimated on the metacells ARACNe3 saw; for networks whose metacells are not in this session, on the signature), saved in `base_output_path` as `{reg}_clust-{name}_unpruned.rds`, and prunes it with `viper::pruneRegulon(regulon, 50, adaptive = TRUE, eliminate = TRUE)`, saved as `{reg}_clust-{name}_pruned.rds`. In this adaptive mode each regulator keeps its targets in order of decreasing likelihood while the cumulative sum of the squared relative likelihood, `(likelihood / max likelihood)^2`, is at most 50. A regulator with at least 50 targets therefore keeps at least 50, and more when its likelihoods fall off; `eliminate` has no effect in adaptive mode, so no regulator is removed here (VIPER ignores regulons with fewer than 25 targets in the signature, its `minsize`). Networks in which no regulator has 25 targets are skipped. Up to `min(threads, 8)` networks are processed in parallel.  
+4. Runs metaVIPER on all regulons (plus the curated regulons in `"merge"` mode) and saves the NES matrix (regulators x cells) as `viper_results.rds` in `viper_output_path`; it is also returned invisibly.  
+5. With `extra_regulons` in `"separate"` mode, also scores the curated regulons on their own and saves that NES matrix as `viper_results_curated.rds`.
 
-**Usage**  
-```r
-runner$run_viper()
-```
-
-**Arguments**  
-_None._ (Uses fields set during `initialize()`.)
-
-**Details**  
-1. **Extracts** the integrated expression matrix from `seurat_obj` (via `GetAssayData`).  
-2. **Reads** the consolidated network of every (regulator set, metacell matrix) pair of this Runner, i.e. the networks `run_aracne()` produced. Other files in `aracne_output_path` are ignored.  
-3. **Converts** each network into a regulon object (`aracne2regulon`), saved to `base_output_path` as `{reg}_{name}_unpruned.rds`.  
-4. **Prunes** each regulon with `viper::pruneRegulon(regulon, 50, adaptive = TRUE)`, which keeps the strongest targets up to an effective regulon size of 50, saved as `{reg}_{name}_pruned.rds`.  
-5. **Runs** `viper()` with all pruned regulons to compute regulatory activity scores.  
-6. Saves the final viper scores as **`viper_results.rds`** in `viper_output_path`.
-
-**Value / Return**  
-_None._ The main result is `viper_results.rds` on disk.
-
-**Side Effects**  
-- If any expected network is missing, it halts with an error listing the missing files and asking you to run `run_aracne()` first.  
-- The user can read the results into R by:  
-  ```r
-  viper_res <- readRDS(file.path(viper_output_path, "viper_results.rds"))
-  ```
-- After re-clustering by VIPER results, you can integrate them back into your Seurat workflows.
+**Outputs**  
+- `base_output_path`: `{reg}_clust-{name}_unpruned.rds` and `{reg}_clust-{name}_pruned.rds` per network.  
+- `viper_output_path`: `viper_results.rds` and, in `"separate"` mode with `extra_regulons`, `viper_results_curated.rds`.
 
 ---
 
 ## Example Usage
 
 ```r
-# ---------------------------------------------------------------
-# Example: Running ARACNe and VIPER on metacell data
-# ---------------------------------------------------------------
-
-# 1. Metacell matrices from the MetacellGenerator: a named list with one
-#    subsampled, CPM-normalized matrix per cluster
-metacell_matrices <- metacell_gen$generate_metacell_matrices()
-
-# 2. And we have a Seurat object for which we want to run VIPER
-seurat_obj <- integrated_seurat
-
-# 3. Regulator files to be used by ARACNe
-regulator_files <- list(
-  tfs = "/path/to/tfs-hugo.txt",
-  cotfs = "/path/to/cotfs-hugo.txt",
-  ...
-)
-
-# 4. Instantiate the Runner
 runner <- Runner$new(
   metacell_mat = metacell_matrices,
   base_output_path = "/path/to/output",
   aracne_binary_path = "/path/to/ARACNe3_app_release",
   aracne_output_path = "/path/to/output/aracne_results",
-  regulator_files = regulator_files,
-  seurat_obj = seurat_obj,
+  regulator_files = list(tfs = "regulators/human_hugo/tfs-hugo.txt",
+                         cotfs = "regulators/human_hugo/cotfs-hugo.txt",
+                         sig = "regulators/human_hugo/sig-hugo.txt",
+                         surface = "regulators/human_hugo/surface-hugo.txt"),
+  seurat_obj = integrated_seurat,
   viper_output_path = "/path/to/output/viper_results",
-  threads = 4,
-  seed = 42,
-  num_subnets = 1  # e.g. 10 for more robust networks and edge p-values
+  threads = 16, seed = 42, aracne_jobs = 4
 )
-
-# 5. Run ARACNe
 runner$run_aracne()
-# Networks are placed in /path/to/output/aracne_results/{reg}_{name}/, e.g.
-# /path/to/output/aracne_results/tfs_metacell_clust-1/consolidated-net_defaultid.tsv
-
-# 6. Run VIPER
-runner$run_viper()
-# A file 'viper_results.rds' is saved under /path/to/output/viper_results
-
-# 7. Clean up if desired
-rm(runner)
+nes <- runner$run_viper()   # also saved as viper_results.rds
 ```
 [Back to Table of Contents](#table-of-contents)
 

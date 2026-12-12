@@ -2,83 +2,76 @@
 # environment variable ARACNE3_BIN points to an ARACNe3 executable, e.g.
 #   ARACNE3_BIN=/path/to/ARACNe3_app_release Rscript tests/run_tests.r
 
-sim <- simulate_seurat()
-metacells <- make_metacells(sim)
+sim <- suppressWarnings(simulate_seurat())
 
-run_real_pipeline <- function(num_subnets = 1) {
+run_real_pipeline <- function(mats, num_subnets = 1) {
   root <- tempfile("pipeline_")
   dirs <- file.path(root, c("out", "out/aracne_results", "out/viper_results"))
   for (d in dirs) dir.create(d, recursive = TRUE)
   reg_file <- file.path(root, "tfs.txt")
   writeLines(sim$regulators, reg_file)
-  runner <- Runner$new(metacells$mats, dirs[1], aracne3_binary(), dirs[2],
+  runner <- Runner$new(mats, dirs[1], aracne3_binary(), dirs[2],
                        list(tfs = reg_file), sim$seurat_obj, dirs[3],
                        threads = 2, seed = 42, num_subnets = num_subnets)
-  # ARACNe3 caches its null model in the working directory.
-  withr::with_dir(root, capture.output(runner$run_aracne()))
+  capture.output(runner$run_aracne())
   runner
 }
-
-read_network <- function(runner, mat_name) {
-  read.table(file.path(runner$aracne_output_path, paste0("tfs_", mat_name),
-                       "consolidated-net_defaultid.tsv"),
+read_network <- function(runner, cl) {
+  id <- paste0("tfs_clust-", cl)
+  read.table(file.path(runner$aracne_output_path, id, paste0("consolidated-net_", id, ".tsv")),
              header = TRUE, sep = "\t", stringsAsFactors = FALSE)
 }
 
-test_that("ARACNe3 receives the subsampled metacells, not all of them", {
-  skip_if(aracne3_binary() == "", "ARACNE3_BIN is not set")
-  runner <- run_real_pipeline()
+# Depth-based metacells without the default 6-cell floor (simulated cells have
+# ~3,300 UMIs; a 6,000-UMI target pools 2 cells), each cell used at most once:
+# enough samples per cluster on this small fixture to check edge recovery.
+mats <- suppressMessages(MetacellGenerator$new(sim$seurat_obj, tempfile("mc_"))$
+  generate_metacell_matrices(target_depth = 6000, min_metacells = 20,
+                             min_cells_per_metacell = 1))
 
-  for (mat_name in names(metacells$mats)) {
-    log <- readLines(file.path(runner$aracne_output_path,
-                               paste0("tfs_", mat_name), "subnets_log",
-                               "log_subnet1_defaultid.txt"))
-    n_samples <- as.integer(sub(".*: ", "",
-                                grep("^Total # samples", log, value = TRUE)))
-    expect_equal(n_samples, ncol(metacells$mats[[mat_name]]))
+test_that("ARACNe3 receives exactly the metacells it is given", {
+  skip_if(aracne3_binary() == "", "ARACNE3_BIN is not set")
+  runner <- run_real_pipeline(mats)
+  for (cl in names(mats)) {
+    logs <- list.files(file.path(runner$aracne_output_path, paste0("tfs_clust-", cl)),
+                       "^log_subnet1", recursive = TRUE, full.names = TRUE)
+    log <- readLines(logs[1])
+    n_samples <- as.integer(sub(".*: ", "", grep("^Total # samples", log, value = TRUE)))
+    expect_equal(n_samples, ncol(mats[[cl]]))
   }
 })
 
-test_that("ARACNe3 recovers the planted regulator -> target edges", {
+test_that("ARACNe3 recovers the planted regulator -> target edges from depth-based metacells", {
   skip_if(aracne3_binary() == "", "ARACNE3_BIN is not set")
-  runner <- run_real_pipeline()
+  runner <- run_real_pipeline(mats)
   planted <- paste(sim$planted_edges$regulator, sim$planted_edges$target)
-
-  # Precision is deliberately not held near 1: kNN metacells overlap, which
-  # adds false edges (in this fixture about 80% precision for the 500-cell
-  # cluster and 60% for the 300-cell one, where 200 of 300 metacells are
-  # kept; 200 single cells give about 93%). A random edge is planted with
-  # probability of about 7%, so 50% still shows the networks are driven by
-  # the planted structure.
-  for (mat_name in names(metacells$mats)[1:2]) {  # the 200-metacell clusters
-    net <- read_network(runner, mat_name)
+  # The 500- and 300-cell clusters (250 and 150 metacells of 2 cells). On this
+  # fixture recall is ~1.00 and precision ~0.85 (a random edge is planted with
+  # probability ~7%). The 80-cell cluster gives only 40 metacells, too few
+  # samples (recall ~0.3), so it is not checked.
+  expect_equal(unname(sapply(mats, ncol)), c(250, 150, 40))
+  for (cl in names(mats)[1:2]) {
+    net <- read_network(runner, cl)
     found <- paste(net$regulator.values, net$target.values)
     expect_gt(mean(planted %in% found), 0.9)   # recall
-    expect_gt(mean(found %in% planted), 0.5)   # precision
+    expect_gt(mean(found %in% planted), 0.7)   # precision
   }
 })
 
 test_that("num_subnets sets how many subnetworks ARACNe3 builds", {
   skip_if(aracne3_binary() == "", "ARACNE3_BIN is not set")
-  runner <- run_real_pipeline(num_subnets = 3)
-
-  run_dir <- file.path(runner$aracne_output_path,
-                       paste0("tfs_", names(metacells$mats)[1]))
+  runner <- run_real_pipeline(mats[1], num_subnets = 3)
+  run_dir <- file.path(runner$aracne_output_path, paste0("tfs_clust-", names(mats)[1]))
   expect_length(list.files(file.path(run_dir, "subnets")), 3)
-  # With several subnetworks, edges get different p-values.
-  net <- read_network(runner, names(metacells$mats)[1])
-  expect_gt(length(unique(net$log.p.values)), 1)
+  expect_gt(length(unique(read_network(runner, names(mats)[1])$log.p.values)), 1)
 })
 
-test_that("the full ARACNe -> VIPER pipeline runs", {
+test_that("the full ARACNe3 -> VIPER pipeline runs", {
   skip_if(aracne3_binary() == "", "ARACNE3_BIN is not set")
   skip_if_not_installed("viper")
-  runner <- run_real_pipeline()
-  suppressMessages(suppressWarnings(capture.output(runner$run_viper())))
-
-  viper_res <- readRDS(file.path(runner$viper_output_path,
-                                 "viper_results.rds"))
-  expect_equal(colnames(viper_res), colnames(sim$seurat_obj))
-  expect_true(all(rownames(viper_res) %in% sim$regulators))
-  expect_true(all(is.finite(viper_res)))
+  runner <- run_real_pipeline(mats)
+  nes <- suppressMessages(suppressWarnings({ capture.output(x <- runner$run_viper()); x }))
+  expect_equal(colnames(nes), colnames(sim$seurat_obj))
+  expect_true(all(rownames(nes) %in% sim$regulators))
+  expect_true(all(is.finite(nes)))
 })

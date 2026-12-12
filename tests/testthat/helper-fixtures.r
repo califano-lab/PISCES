@@ -30,7 +30,10 @@ local({
 #' The object carries what the pipeline reads:
 #' - an "SCT" assay with a counts layer (MetacellGenerator),
 #' - `seurat_clusters` metadata (MetacellGenerator),
-#' - an "integrated" assay with a scale.data layer (Runner$run_viper()).
+#' - the SCT assay's data layer (here equal to its counts), which
+#'   Runner$run_viper() z-scores per gene within each sample (`id`; one
+#'   sample when absent) into the VIPER signature. The "integrated" assay
+#'   below is not read by the Runner.
 #'
 #' @param cluster_sizes   Number of cells per cluster.
 #' @param n_regulators    Number of regulators.
@@ -74,9 +77,10 @@ simulate_seurat <- function(cluster_sizes = c(500, 300, 80),
   obj[["SCT"]] <- CreateAssayObject(counts = counts)
 
   log_norm <- log1p(t(t(counts) / colSums(counts)) * 1e4)
-  obj[["integrated"]] <- CreateAssayObject(data = log_norm)
-  obj <- SetAssayData(obj, assay = "integrated", layer = "scale.data",
-                      new.data = t(scale(t(log_norm))))
+  obj[["integrated"]] <- suppressWarnings(CreateAssayObject(data = log_norm))
+  obj <- suppressWarnings(SetAssayData(obj, assay = "integrated",
+                                      layer = "scale.data",
+                                      new.data = t(scale(t(log_norm)))))
   obj$seurat_clusters <- unname(clusters)
 
   list(seurat_obj = obj, regulators = regulators,

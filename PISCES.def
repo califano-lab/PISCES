@@ -1,0 +1,67 @@
+Bootstrap: docker
+From: debian:12-slim
+
+# PISCES container (Apptainer / Singularity).
+# The R environment is a fixed conda environment packed with conda-pack into
+# r-env.tar.gz, which is not part of the repository. Make it from
+# environment.yml (which gives an equivalent, not identical, environment: a
+# flexible solve can pick newer builds); the image then reflects that solve:
+#         CONDA_CHANNEL_PRIORITY=flexible conda env create -f environment.yml
+#         conda activate r-env && Rscript install_extra.R
+#         conda pack -n r-env -o r-env.tar.gz
+# Build:  apptainer build PISCES.sif PISCES.def      (or: singularity build --fakeroot PISCES.sif PISCES.def)
+#         with r-env.tar.gz next to this file.
+# Test:   apptainer exec --pwd /opt/pisces PISCES.sif Rscript -e 'testthat::test_dir("tests/testthat")'
+# Use:    apptainer exec --pwd /opt/pisces --bind /path/to/project PISCES.sif Rscript /path/to/project/my_workflow.r
+#         (the workflow sources classes/*.r relative to its working directory)
+#         with aracne_binary_path <- Sys.getenv("ARACNE3_BIN") and
+#         regulator_dir_path <- "/opt/pisces/regulators/human_hugo"
+# Network: preprocessing downloads the Blueprint/ENCODE reference (celldex,
+#         ExperimentHub) on first use. On nodes without internet, run
+#         celldex::BlueprintEncodeData() once where there is, with
+#         EXPERIMENT_HUB_CACHE set to a writable shared directory, and set the
+#         same EXPERIMENT_HUB_CACHE when running the workflow.
+
+%labels
+    Name PISCES
+    ARACNe3 califano-lab/ARACNe3 07c20741a26dcd34839897efc77c2a864c28bd74 (tag v0.1.1-beta; CMake project version 1.0.0)
+
+%files
+    r-env.tar.gz /opt/r-env.tar.gz
+    classes /opt/pisces/classes
+    main_workflow.r /opt/pisces/main_workflow.r
+    regulators /opt/pisces/regulators
+    tests /opt/pisces/tests
+    environment.yml /opt/pisces/environment.yml
+    LICENSE /opt/pisces/LICENSE
+
+%post
+    set -e
+    apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake git ca-certificates libgomp1 procps python3
+    # Unpack the packed R environment
+    mkdir -p /opt/r-env && tar --no-same-owner -xzf /opt/r-env.tar.gz -C /opt/r-env && rm /opt/r-env.tar.gz
+    python3 /opt/r-env/bin/conda-unpack
+    # ARACNe3 at commit 07c2074 (tag v0.1.1-beta; CMake project version 1.0.0), with its
+    # vendored Boost and GoogleTest; the Release build is build/src/app/ARACNe3_app_release
+    git clone https://github.com/califano-lab/ARACNe3 /opt/ARACNe3
+    cd /opt/ARACNe3 && git checkout 07c20741a26dcd34839897efc77c2a864c28bd74
+    git submodule update --init --recursive --jobs 8
+    cmake -S /opt/ARACNe3 -B /opt/ARACNe3/build -DCMAKE_BUILD_TYPE=Release
+    cmake --build /opt/ARACNe3/build -j 8
+    BIN=$(find /opt/ARACNe3/build/src/app -maxdepth 1 -type f -name 'ARACNe3_app*' -perm -u+x | head -1)
+    [ -n "$BIN" ] || { echo "ARACNe3 binary not found after the build" >&2; exit 1; }
+    ln -s "$BIN" /usr/local/bin/ARACNe3
+    rm -rf /var/lib/apt/lists/*
+    chmod -R a+rX /opt
+
+%environment
+    export PATH=/opt/r-env/bin:$PATH
+    export ARACNE3_BIN=/usr/local/bin/ARACNe3
+    export OPENBLAS_NUM_THREADS=1
+
+%test
+    Rscript -e 'library(viper); library(Seurat); library(SingleR); library(SeuratWrappers); cat("R OK\n")'
+    test -x "$ARACNE3_BIN" || { echo "ARACNe3 binary missing: $ARACNE3_BIN" >&2; exit 1; }
+    "$ARACNE3_BIN" -h > /dev/null 2>&1 || true   # prints usage; exit code varies by version
+    echo "ARACNe3 OK: $ARACNE3_BIN"
