@@ -268,7 +268,7 @@ dependencies:
   - r-scales=1.4.0=r44hc72bb7e_0
   - r-scattermore=1.2=r44h0d4f4ea_3
   - r-sctransform=0.4.1=r44hb424bfc_1
-  - r-seurat=5.3.0=r44h93ab643_0
+  - r-seurat=5.4.0=r44h3697838_0
   - r-seuratobject=5.1.0=r44h93ab643_0
   - r-shiny=1.10.0=r44h785f33e_0
   - r-sitmo=2.0.2=r44h0d4f4ea_3
