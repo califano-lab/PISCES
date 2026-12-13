@@ -1,8 +1,19 @@
 #' TableGenerator Class for generating different tables
 #'
+#' @description
+#' Builds summary tables of a Seurat object and writes them as CSV files.
+#'
 #' @field seurat_obj A Seurat object containing the single-cell data.
 #' @field base_output_path A string specifying the base path where output
 #'        files will be saved.
+#' @examples
+#' \dontrun{
+#' # generate_cell_count_summary() writes to `base_output_path` as defined in the
+#' # calling session (the workflow script defines it).
+#' base_output_path <- "out"
+#' tables <- TableGenerator$new(integrated, base_output_path)
+#' tables$generate_cell_count_summary()
+#' }
 #' @export
 TableGenerator <- R6Class( # nolint
   "TableGenerator",
@@ -10,6 +21,7 @@ TableGenerator <- R6Class( # nolint
     seurat_obj = NULL,
     base_output_path = NULL,
 
+    #' @description
     #' Initialize the TableGenerator Object
     #'
     #' @param seurat_obj       A Seurat object containing the single-cell data.
@@ -20,6 +32,7 @@ TableGenerator <- R6Class( # nolint
       self$base_output_path <- base_output_path
     },
 
+    #' @description
     #' Generate Cell Count Summary Table
     #'
     #' This method generates a summary table containing the pre-QC and post-QC

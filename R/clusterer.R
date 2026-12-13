@@ -1,5 +1,6 @@
 #' Clusterer Class for Clustering Seurat Objects
 #'
+#' @description
 #' This R6 class provides methods to perform clustering on Seurat objects,
 #' identify the best clustering resolution using silhouette scores, set the
 #' best clusters, and find top marker genes for each cluster.
@@ -9,7 +10,21 @@
 #' @field resolutions A vector of clustering resolutions to evaluate.
 #' @field dims A vector of PCA dimensions to use for clustering.
 #' @field verbose A logical value indicating whether to print verbose output.
+#' @field seed RNG seed set before the resolution sweep, before the
+#'        silhouette subsampling and for `FindAllMarkers()` (default 1234).
+#' @field utils A [Utils] object used to compute distance matrices. It is
+#'        created when the class is defined and shared by all Clusterer
+#'        objects.
 #' @include utils.R
+#' @examples
+#' \dontrun{
+#' # `integrated` is the object returned by Integrator$integrate_data().
+#' clusterer <- Clusterer$new(integrated)
+#' clusterer$run_clustering()
+#' silhouette <- clusterer$calc_silhouette_scores()
+#' integrated <- clusterer$set_best_clusters(silhouette$best_resolution)
+#' top_genes <- clusterer$find_top_genes(assay_name = "SCT")
+#' }
 #' @export
 Clusterer <- R6Class( # nolint
   "Clusterer",
@@ -21,6 +36,7 @@ Clusterer <- R6Class( # nolint
     seed = 1234,
     utils = Utils$new(),
 
+    #' @description
     #' Initialize the Clusterer
     #'
     #' @param seurat_obj  A Seurat object containing the integrated single-cell
@@ -52,6 +68,7 @@ Clusterer <- R6Class( # nolint
       self$seed <- seed
     },
 
+    #' @description
     #' Run Clustering
     #'
     #' This method performs PCA, UMAP, neighbor finding, and clustering on the
@@ -80,6 +97,7 @@ Clusterer <- R6Class( # nolint
       return(self$seurat_obj)
     },
 
+    #' @description
     #' Find the Best Clustering Resolution Using Silhouette Scores
     #'
     #' This function identifies the best clustering resolution for a Seurat
@@ -132,6 +150,7 @@ Clusterer <- R6Class( # nolint
                   sd_scores = sd_scores))
     },
 
+    #' @description
     #' Set Clusters Based on the Best Resolution
     #'
     #' This function assigns clusters to a Seurat object based on the best
@@ -156,6 +175,7 @@ Clusterer <- R6Class( # nolint
       return(self$seurat_obj)
     },
 
+    #' @description
     #' Find Top Master Regulators per Cluster (VIPER / NES data)
     #'
     #' The NES counterpart of find_top_genes. It uses Seurat's FindAllMarkers
@@ -238,6 +258,7 @@ Clusterer <- R6Class( # nolint
       return(list(top = top, all = markers))
     },
 
+    #' @description
     #' Find top genes for each cluster
     #'
     #' This function identifies the top marker genes for each cluster in the
@@ -284,22 +305,22 @@ Clusterer <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    #' Compute silhouette scores for multiple Louvain clusterings
-    #'
-    #' This function evaluates multiple Louvain clusterings of a single-cell
-    #' matrix by computing the silhouette scores for a subsample of the data.
-    #' It iterates over 100 alternative resolution values, each time
-    #' sub-sampling 1000 cells (or fewer if fewer are available) and calculates
-    #' the mean and standard deviation of the silhouette scores for each
-    #' clustering resolution.
-    #'
-    #' @param mat   Matrix with rows as principal component vectors and columns
-    #'              as samples.
-    #' @param clust Matrix with rows as samples and each column as a clustering
-    #'              vector for a given resolution.
-    #'
-    #' @return      List containing the means and standard deviations of
-    #'              silhouette scores for each clustering resolution.
+    # Compute silhouette scores for multiple Louvain clusterings
+    #
+    # This function evaluates multiple Louvain clusterings of a single-cell
+    # matrix by computing the silhouette scores for a subsample of the data.
+    # It iterates over 100 alternative resolution values, each time
+    # sub-sampling 1000 cells (or fewer if fewer are available) and calculates
+    # the mean and standard deviation of the silhouette scores for each
+    # clustering resolution.
+    #
+    # @param mat   Matrix with rows as principal component vectors and columns
+    #              as samples.
+    # @param clust Matrix with rows as samples and each column as a clustering
+    #              vector for a given resolution.
+    #
+    # @return      List containing the means and standard deviations of
+    #              silhouette scores for each clustering resolution.
     compute_silhouette_scores = function(mat, clust) {
       num_resolutions <- ncol(clust)
       num_subsamples <- 100
@@ -325,32 +346,32 @@ Clusterer <- R6Class( # nolint
            sd = apply(silhouette_scores, 2, sd, na.rm = TRUE))
     },
 
-    #' Initialize matrix for storing silhouette scores
-    #'
-    #' @param num_subsamples  Number of subsamples to compute.
-    #' @param num_resolutions Number of resolution values/clustering vectors.
-    #'
-    #' @return                Initialized matrix for storing silhouette scores.
+    # Initialize matrix for storing silhouette scores
+    #
+    # @param num_subsamples  Number of subsamples to compute.
+    # @param num_resolutions Number of resolution values/clustering vectors.
+    #
+    # @return                Initialized matrix for storing silhouette scores.
     initialize_silhouette_scores = function(num_subsamples, num_resolutions) {
       matrix(rep(NA, num_subsamples * num_resolutions), nrow = num_subsamples)
     },
 
-    #' Randomly sample cells from the matrix
-    #'
-    #' @param mat       Data matrix.
-    #' @param num_cells Number of cells to sample.
-    #'
-    #' @return          Indices of sampled cells.
+    # Randomly sample cells from the matrix
+    #
+    # @param mat       Data matrix.
+    # @param num_cells Number of cells to sample.
+    #
+    # @return          Indices of sampled cells.
     sample_cells = function(mat, num_cells) {
       sample(seq_len(ncol(mat)), min(num_cells, ncol(mat)))
     },
 
-    #' Compute the mean silhouette width for a clustering
-    #'
-    #' @param clustering      Clustering vector for the subsampled cells.
-    #' @param distance_matrix Distance matrix for the subsampled cells.
-    #'
-    #' @return                Mean silhouette width for the clustering.
+    # Compute the mean silhouette width for a clustering
+    #
+    # @param clustering      Clustering vector for the subsampled cells.
+    # @param distance_matrix Distance matrix for the subsampled cells.
+    #
+    # @return                Mean silhouette width for the clustering.
     compute_silhouette_width = function(clustering, distance_matrix) {
       if (length(unique(clustering)) <= 1) return(0)
 
@@ -358,25 +379,25 @@ Clusterer <- R6Class( # nolint
       mean(silhouette_scores[, "sil_width"])
     },
 
-    #' Find Cluster Markers
-    #'
-    #' This function identifies the top marker genes for a given cluster using
-    #' the log fold change (logFC) values calculated from the scaled gene
-    #' expression data.
-    #'
-    #' @param scale_data      A matrix of scaled gene expression data, where
-    #'                        rows are genes and columns are cells.
-    #' @param clusters        A factor or vector of cluster identities for each
-    #'                        cell.
-    #' @param cluster         The cluster identity for which to find marker
-    #'                        genes.
-    #' @param logfc_threshold The log fold change threshold for selecting
-    #'                        marker genes.
-    #' @param n_top_genes     The number of top marker genes to select for the
-    #'                        cluster.
-    #'
-    #' @return                A data frame containing the top marker genes for
-    #'                        the specified cluster.
+    # Find Cluster Markers
+    #
+    # This function identifies the top marker genes for a given cluster using
+    # the log fold change (logFC) values calculated from the scaled gene
+    # expression data.
+    #
+    # @param scale_data      A matrix of scaled gene expression data, where
+    #                        rows are genes and columns are cells.
+    # @param clusters        A factor or vector of cluster identities for each
+    #                        cell.
+    # @param cluster         The cluster identity for which to find marker
+    #                        genes.
+    # @param logfc_threshold The log fold change threshold for selecting
+    #                        marker genes.
+    # @param n_top_genes     The number of top marker genes to select for the
+    #                        cluster.
+    #
+    # @return                A data frame containing the top marker genes for
+    #                        the specified cluster.
     find_cluster_markers = function(scale_data, clusters, cluster,
                                     logfc_threshold, n_top_genes) {
       cluster_cells <- clusters == cluster
@@ -397,20 +418,20 @@ Clusterer <- R6Class( # nolint
       return(top_markers)
     },
 
-    #' Calculate Log Fold Change
-    #'
-    #' This function calculates the average expression and log fold change
-    #' (logFC) for each gene between cells in a given cluster and all other
-    #' cells.
-    #'
-    #' @param scale_data    A matrix of scaled gene expression data, where rows
-    #'                      are genes and columns are cells.
-    #' @param cluster_cells A logical vector indicating which cells belong to
-    #'                      the current cluster.
-    #' @param other_cells   A logical vector indicating which cells belong to
-    #'                      all other clusters.
-    #'
-    #' @return              A numeric vector of log fold changes for each gene.
+    # Calculate Log Fold Change
+    #
+    # This function calculates the average expression and log fold change
+    # (logFC) for each gene between cells in a given cluster and all other
+    # cells.
+    #
+    # @param scale_data    A matrix of scaled gene expression data, where rows
+    #                      are genes and columns are cells.
+    # @param cluster_cells A logical vector indicating which cells belong to
+    #                      the current cluster.
+    # @param other_cells   A logical vector indicating which cells belong to
+    #                      all other clusters.
+    #
+    # @return              A numeric vector of log fold changes for each gene.
     calculate_logfc = function(scale_data, cluster_cells, other_cells) {
       avg_exp_cluster <- rowMeans(scale_data[, cluster_cells, drop = FALSE])
       avg_exp_other <- rowMeans(scale_data[, other_cells, drop = FALSE])

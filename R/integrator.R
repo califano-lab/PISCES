@@ -1,5 +1,6 @@
 #' Integrator Class for Integrating Seurat Objects
 #'
+#' @description
 #' This class provides methods to integrate a list of Seurat objects using
 #' either the Seurat or fastMNN method.
 #'
@@ -8,6 +9,12 @@
 #' @field reference Index of the reference dataset for integration.
 #' @field integration_type Type of integration method ("seurat" or "fastMNN").
 #' @field verbose Boolean indicating whether to print detailed messages.
+#' @examples
+#' \dontrun{
+#' # `samples` is the list returned by Preprocessor$preprocess_data().
+#' integrator <- Integrator$new(samples)
+#' integrated <- integrator$integrate_data()
+#' }
 #' @export
 Integrator <- R6Class( # nolint
   "Integrator",
@@ -18,6 +25,7 @@ Integrator <- R6Class( # nolint
     integration_type = "seurat",
     verbose = FALSE,
 
+    #' @description
     #' Initialize the Integrator Object
     #'
     #' @param seurat_list      A list of Seurat objects to be integrated.
@@ -39,6 +47,7 @@ Integrator <- R6Class( # nolint
       self$verbose <- verbose
     },
 
+    #' @description
     #' Integrate Data
     #'
     #' This function integrates a list of Seurat objects using the specified
@@ -65,15 +74,15 @@ Integrator <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    #' Pass a Single Sample Through Without Integration
-    #'
-    #' Anchor-based integration needs at least two samples. With one sample,
-    #' the SCT assay is used directly, and its top `nfeatures` variable genes
-    #' stand in for the integration features.
-    #'
-    #' @param seurat_obj A preprocessed Seurat object with an SCT assay.
-    #'
-    #' @return           The same object, with DefaultAssay "SCT".
+    # Pass a Single Sample Through Without Integration
+    #
+    # Anchor-based integration needs at least two samples. With one sample,
+    # the SCT assay is used directly, and its top `nfeatures` variable genes
+    # stand in for the integration features.
+    #
+    # @param seurat_obj A preprocessed Seurat object with an SCT assay.
+    #
+    # @return           The same object, with DefaultAssay "SCT".
     single_sample = function(seurat_obj) {
       message("One sample: skipping integration and using the SCT assay.")
       DefaultAssay(seurat_obj) <- "SCT"
@@ -82,16 +91,16 @@ Integrator <- R6Class( # nolint
       return(seurat_obj)
     },
 
-    #' Integrate Data Using Seurat Method
-    #'
-    #' This function integrates a list of Seurat objects using the Seurat
-    #' integration method.
-    #'
-    #' @param patient_seurat_list A list of Seurat objects to be integrated.
-    #' @param verbose             Boolean indicating whether to print detailed
-    #'                            messages.
-    #'
-    #' @return                    An integrated Seurat object.
+    # Integrate Data Using Seurat Method
+    #
+    # This function integrates a list of Seurat objects using the Seurat
+    # integration method.
+    #
+    # @param patient_seurat_list A list of Seurat objects to be integrated.
+    # @param verbose             Boolean indicating whether to print detailed
+    #                            messages.
+    #
+    # @return                    An integrated Seurat object.
     integrate_data_seurat = function(patient_seurat_list, verbose) {
       private$is_seurat_ready_integration(patient_seurat_list)
 
@@ -154,16 +163,16 @@ Integrator <- R6Class( # nolint
       return(integrated_seurat)
     },
 
-    #' Check if Seurat Objects are Ready for Integration
-    #'
-    #' It verifies that each Seurat object contains the "RNA" assay with
-    #' non-empty counts. If a Seurat object is not ready, the function stops
-    #' and returns an error message.
-    #'
-    #' @param seurat_list A list of Seurat objects to be checked.
-    #'
-    #' @return            An invisible list of messages indicating which Seurat
-    #'                    objects are ready for integration.
+    # Check if Seurat Objects are Ready for Integration
+    #
+    # It verifies that each Seurat object contains the "RNA" assay with
+    # non-empty counts. If a Seurat object is not ready, the function stops
+    # and returns an error message.
+    #
+    # @param seurat_list A list of Seurat objects to be checked.
+    #
+    # @return            An invisible list of messages indicating which Seurat
+    #                    objects are ready for integration.
     is_seurat_ready_integration = function(seurat_list) {
       invisible(lapply(seurat_list, function(seurat_object) {
         patient_id <- seurat_object@meta.data[["id"]][1]
@@ -179,14 +188,14 @@ Integrator <- R6Class( # nolint
       }))
     },
 
-    #' Integrate Data Using fastMNN Method
-    #'
-    #' This function integrates a list of Seurat objects using the fastMNN
-    #' integration method.
-    #'
-    #' @param patient_seurat_list A list of Seurat objects to be integrated.
-    #'
-    #' @return                    An integrated Seurat object.
+    # Integrate Data Using fastMNN Method
+    #
+    # This function integrates a list of Seurat objects using the fastMNN
+    # integration method.
+    #
+    # @param patient_seurat_list A list of Seurat objects to be integrated.
+    #
+    # @return                    An integrated Seurat object.
     integrate_data_fastmnn = function(patient_seurat_list) {
       if (!requireNamespace("SeuratWrappers", quietly = TRUE) ||
             !requireNamespace("batchelor", quietly = TRUE)) {

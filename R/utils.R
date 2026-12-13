@@ -1,13 +1,23 @@
 #' Utils Class
 #'
+#' @description
 #' The `Utils` class provides various utility functions for path
 #' creation/checking, distance matrix calculation, and other small helper tasks
 #' used throughout the pipeline.
+#' @examples
+#' u <- Utils$new()
+#' m <- matrix(rnorm(40), nrow = 10)
+#' u$compute_distance_matrix(m)
+#' u$check_whole_number(5, "n")
+#' out <- file.path(tempdir(), "pisces_example")
+#' u$create_directories(file.path(out, c("plots", "tables")))
+#' dir.exists(file.path(out, "plots"))
 #' @export
 Utils <- R6Class( # nolint
   "Utils",
   public = list(
 
+    #' @description
     #' Initialize Utility Paths
     #'
     #' This method initializes paths for plotting, ARACNe, and VIPER output
@@ -58,6 +68,7 @@ Utils <- R6Class( # nolint
       ))
     },
 
+    #' @description
     #' Compute Distance Matrix
     #'
     #' Calculates a distance matrix using Pearson correlation.
@@ -74,6 +85,7 @@ Utils <- R6Class( # nolint
       return(dist_mat)
     },
 
+    #' @description
     #' Notify Non-Existent Paths
     #'
     #' This function checks a list of paths and notifies the user
@@ -94,6 +106,7 @@ Utils <- R6Class( # nolint
       return(non_existent_paths)
     },
 
+    #' @description
     #' Check That an Argument Is a Single Whole Number
     #'
     #' Stops with an informative error otherwise.
@@ -111,6 +124,7 @@ Utils <- R6Class( # nolint
       }
     },
 
+    #' @description
     #' Create Multiple Directories
     #'
     #' This function creates multiple directories if they do not already exist.
