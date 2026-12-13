@@ -78,6 +78,8 @@
 
 For any additional questions or contributions, please refer to the repository’s [README.md](./README.md) or open an issue/pull request on GitHub.
 
+All classes below are exported by the PISCES package: load them with `library(PISCES)`. The bundled regulator lists are returned by `regulator_files()`, and the workflow script is installed as `system.file("scripts", "main_workflow.R", package = "PISCES")`.
+
 # `Utils` Class
 
 The **`Utils`** class provides a set of utility methods that perform various common tasks within the analysis pipeline. Most of these tasks revolve around directory setup, path checking, and data manipulation (like generating distance matrices). 
@@ -982,7 +984,7 @@ top_genes_df <- clusterer$find_top_genes(
 
 **Arguments**  
 - `assay_name`  
-  A **character** string specifying which assay to use (e.g., `"SCT"`, `"RNA"`). Defaults to `NULL`, which uses the object's `DefaultAssay` (after Seurat integration, `"integrated"`); pass `"SCT"` explicitly for gene-expression markers, as `main_workflow.r` does.
+  A **character** string specifying which assay to use (e.g., `"SCT"`, `"RNA"`). Defaults to `NULL`, which uses the object's `DefaultAssay` (after Seurat integration, `"integrated"`); pass `"SCT"` explicitly for gene-expression markers, as `main_workflow.R` does.
 - `n_top_genes`  
   A **numeric** specifying how many top genes to return for each cluster. Defaults to `5`.
 - `logfc_threshold`  
@@ -1008,7 +1010,7 @@ A **data frame** with columns:
 ### 6. `find_top_regulators()`
 
 **Description**  
-Finds the top regulators of each cluster when the Clusterer holds VIPER activity (NES) as its default assay, as in Step 7 of `main_workflow.r`. It is the activity counterpart of `find_top_genes()`.
+Finds the top regulators of each cluster when the Clusterer holds VIPER activity (NES) as its default assay, as in Step 7 of `main_workflow.R`. It is the activity counterpart of `find_top_genes()`.
 
 **Usage**  
 ```r
@@ -1040,7 +1042,7 @@ all <- markers$all
 **Value / Return**  
 A **list** with:
 - `top`: the selected regulators (columns of `FindAllMarkers()`, including `cluster`, `gene` and `avg_diff`, plus `class` when `regulator_classes` is given).
-- `all`: the full marker table (`main_workflow.r` writes it to `viper_cluster_markers.csv`).
+- `all`: the full marker table (`main_workflow.R` writes it to `viper_cluster_markers.csv`).
 
 **Side Effects**  
 - Prints the number of regulators tested and kept.
@@ -1298,7 +1300,7 @@ plotter$plot_gene_heatmap(
 - `scaled`  
   A **logical** indicating if data is already scaled. If `FALSE`, row-wise z-score scaling is applied within the function.
 - `assay`  
-  A **character** assay whose `scale.data` layer is plotted. Defaults to `NULL`, which uses the object's `DefaultAssay`; `main_workflow.r` passes `"SCT"` for gene expression, and the VIPER assay is the default after Step 7.
+  A **character** assay whose `scale.data` layer is plotted. Defaults to `NULL`, which uses the object's `DefaultAssay`; `main_workflow.R` passes `"SCT"` for gene expression, and the VIPER assay is the default after Step 7.
 - `max_cells`  
   A **numeric**: at most this many cells (columns) are drawn, sampled at random with a fixed seed so the same object gives the same figure. Defaults to `10000`.
 
@@ -1607,10 +1609,7 @@ runner <- Runner$new(
   base_output_path = "/path/to/output",
   aracne_binary_path = "/path/to/ARACNe3_app_release",
   aracne_output_path = "/path/to/output/aracne_results",
-  regulator_files = list(tfs = "regulators/human_hugo/tfs-hugo.txt",
-                         cotfs = "regulators/human_hugo/cotfs-hugo.txt",
-                         sig = "regulators/human_hugo/sig-hugo.txt",
-                         surface = "regulators/human_hugo/surface-hugo.txt"),
+  regulator_files = regulator_files(),
   seurat_obj = integrated_seurat,
   viper_output_path = "/path/to/output/viper_results",
   threads = 16, seed = 42, aracne_jobs = 4

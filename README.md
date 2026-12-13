@@ -7,11 +7,11 @@
       - [macOS](#macos)
       - [Linux](#linux)
       - [GCC Requirement](#gcc-requirement)
-    - [R Packages](#r-packages)
+    - [Installing PISCES](#installing-pisces)
     - [ARACNe3](#aracne3)
     - [Conda Environment](#conda-environment)
     - [Container](#container)
-  - [Setup `main_workflow.r`](#setup-main_workflowr)
+  - [Setup `main_workflow.R`](#setup-main_workflowr)
     - [Define Your Local Paths](#define-your-local-paths)
     - [Define Metadata](#define-metadata)
     - [Define Other Preferences](#define-other-preferences)
@@ -29,7 +29,7 @@
 
 ## Overview
 
-The **`main_workflow.r`** script provides a **comprehensive pipeline** for analyzing single-cell RNA-seq data—from raw reads all the way through to regulator-level inferences. Specifically, it:
+PISCES is an R package. Its workflow script, **`main_workflow.R`** (installed with the package, see [Setup](#setup-main_workflowr)), provides a **comprehensive pipeline** for analyzing single-cell RNA-seq data—from raw reads all the way through to regulator-level inferences. Specifically, it:
 
 1. **Loads and Converts Data**  
    - Handles data from either 10X feature-barcode matrices or `.rds` files (e.g., if you’ve already converted ensemble IDs to gene symbols).
@@ -56,7 +56,7 @@ The **`main_workflow.r`** script provides a **comprehensive pipeline** for analy
    - Utilizes **ARACNe3** to infer gene regulatory networks from exactly those metacell matrices, one network per group and regulator set.
    - Converts ARACNe outputs into regulon objects and applies **VIPER** to compute regulator activity scores.
 
-Each major step is encapsulated in a dedicated R6 class—e.g., `Loader` for data loading, `Preprocessor` for QC and normalization, `Clusterer` for clustering, `Plotter` for visualization, `MetacellGenerator` for creating metacells, and `Runner` for ARACNe/VIPER. By editing the **`main_workflow.r`** script’s configuration sections (e.g., paths, metadata), you can tailor every stage of the pipeline to your specific data and experimental needs.
+Each major step is encapsulated in a dedicated R6 class, exported by the package (`library(PISCES)`)—e.g., `Loader` for data loading, `Preprocessor` for QC and normalization, `Clusterer` for clustering, `Plotter` for visualization, `MetacellGenerator` for creating metacells, and `Runner` for ARACNe/VIPER. By editing the **`main_workflow.R`** script’s configuration sections (e.g., paths, metadata), you can tailor every stage of the pipeline to your specific data and experimental needs.
 
 [Back to Table of Contents](#table-of-contents)
 
@@ -66,7 +66,7 @@ Before running the script, ensure you have the following installed:
 
 ### R
 
-You need R (version 4.0 or later). Follow the instructions below to install R on your operating system.
+You need R (version 4.4 or later). Follow the instructions below to install R on your operating system.
 
 #### Windows
 
@@ -121,29 +121,33 @@ gcc --version
 ```
 If you need to update GCC, you can do so by following the instructions specific to your distribution.
 
-### R Packages
+### Installing PISCES
 
-After installing R, you need several R packages. Install the required packages by running the following commands in R:
+Install PISCES and its dependencies (CRAN and Bioconductor packages) from GitHub:
 
 ```R
-# CRAN packages
-install.packages(c("R6", "Seurat", "Matrix", "dplyr", "cluster", "pheatmap", "Hmisc",
-                   "plyr", "ggplot2", "scales", "RhpcBLASctl", "testthat", "remotes"))
-
-# Bioconductor packages (SingleR is the Bioconductor package; celldex provides its
-# Blueprint/ENCODE reference; glmGamPoi speeds up SCTransform when installed)
-if (!requireNamespace("BiocManager", quietly = TRUE)) {
-    install.packages("BiocManager")
-}
-BiocManager::install(c("AnnotationDbi", "org.Hs.eg.db", "SingleR", "celldex",
-                       "batchelor", "viper", "glmGamPoi"))
+install.packages("remotes")
+remotes::install_github("califano-lab/PISCES")
+library(PISCES)
 ```
 
-`SeuratWrappers` (used for fastMNN integration) is not on CRAN or Bioconductor. The script in the repository root installs it from GitHub at the tested commit, together with the few packages conda does not provide at the tested versions, and then checks the version of every pinned R package (see Conda Environment below):
+A few packages are needed only on optional code paths and are not installed by default:
 
-```sh
-Rscript install_extra.R
+```R
+# fastMNN integration (Integrator$new(..., integration_type = "fastMNN")).
+# SeuratWrappers is not on CRAN or Bioconductor; this is the tested commit.
+remotes::install_github("satijalab/seurat-wrappers@a1eb0d8b039ad6d5ef0ff1332fd8eb1c0c223553")
+BiocManager::install("batchelor")
+
+# ENSEMBL ID to gene symbol conversion (Converter)
+BiocManager::install(c("AnnotationDbi", "org.Hs.eg.db"))
+
+# Optional: faster SCTransform, and one BLAS thread per parallel VIPER worker
+BiocManager::install("glmGamPoi")
+install.packages("RhpcBLASctl")
 ```
+
+To install every package at the version PISCES was tested with, use the conda environment below instead.
 
 ### ARACNe3
 
@@ -162,11 +166,11 @@ The ARACNe3 tool is required for network inference analysis. Follow the steps be
    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
    cmake --build build
    ```
-4. With `-DCMAKE_BUILD_TYPE=Release`, the executable is `build/src/app/ARACNe3_app_release` (a Debug build is named `ARACNe3_app_debug`). Note this path: you will need it for `aracne_binary_path` in the `main_workflow.r` script.
+4. With `-DCMAKE_BUILD_TYPE=Release`, the executable is `build/src/app/ARACNe3_app_release` (a Debug build is named `ARACNe3_app_debug`). Note this path: you will need it for `aracne_binary_path` in the `main_workflow.R` script.
 
 ### Conda Environment
 
-We provide an `environment.yml` at the project root. It pins R 4.4.3 and every R package PISCES uses, together with their dependencies, to the exact versions the code was tested with (conda-forge and bioconda channels). A few packages are not available from conda at those versions: Bioconductor 3.20 patch releases, `V8`, the `R.utils` family and `SeuratWrappers`. `install_extra.R` installs them at the tested versions and ends by checking every pinned R package. Run it from the repository root, inside the activated environment (it compiles some packages with the environment's compilers):
+We provide an `environment.yml` at the project root. It pins R 4.4.3 and every R package PISCES uses, together with their dependencies, to the exact versions the code was tested with (conda-forge and bioconda channels). A few packages are not available from conda at those versions: Bioconductor 3.20 patch releases, `V8`, the `R.utils` family and `SeuratWrappers`. `install_extra.R` installs them at the tested versions, checks every pinned R package and then installs PISCES itself from the repository. Run it from the repository root, inside the activated environment (it compiles some packages with the environment's compilers):
 
 ```bash
 conda env create -f environment.yml
@@ -178,24 +182,24 @@ The R packages then match the tested versions exactly; conda can still choose di
 
 ### Container
 
-`PISCES.def` builds an Apptainer/Singularity image that contains a fixed R environment, packed with `conda-pack`, and ARACNe3 built at commit 07c2074 (tag `v0.1.1-beta`; CMake project version 1.0.0). The packed environment, `r-env.tar.gz`, is not part of the repository and must sit next to `PISCES.def`. Make it by packing the `r-env` environment created as above (`conda env create -f environment.yml`, then `Rscript install_extra.R` inside it); the image then reflects that solve:
+`PISCES.def` builds an Apptainer/Singularity image that contains a fixed R environment, packed with `conda-pack`, the PISCES package, and ARACNe3 built at commit 07c2074 (tag `v0.1.1-beta`; CMake project version 1.0.0). The packed environment, `r-env.tar.gz`, is not part of the repository and must sit next to `PISCES.def`. Make it by packing the `r-env` environment created as above (`conda env create -f environment.yml`, then `Rscript install_extra.R` inside it); the image then reflects that solve:
 
 ```sh
 conda install -n base -c conda-forge conda-pack   # if conda-pack is not installed
 conda pack -n r-env -o r-env.tar.gz
 ```
 
-Then build and test the image:
+Then build the image (building runs the test suite against the installed package) and, if you like, run the tests again:
 
 ```sh
 apptainer build PISCES.sif PISCES.def            # or: singularity build --fakeroot PISCES.sif PISCES.def
-apptainer exec --pwd /opt/pisces PISCES.sif Rscript -e 'testthat::test_dir("tests/testthat")'
+apptainer exec PISCES.sif Rscript -e 'testthat::test_dir("/opt/pisces/tests/testthat", package = "PISCES", load_package = "installed")'
 ```
 
-Inside the image, set `aracne_binary_path <- Sys.getenv("ARACNE3_BIN")` and `regulator_dir_path <- "/opt/pisces/regulators/human_hugo"`. The workflow sources `classes/*.r` relative to its working directory, so run your edited copy of `main_workflow.r` with the copy of the repository in the image as working directory, binding the folders that hold your script, data and outputs:
+Inside the image, set `aracne_binary_path <- Sys.getenv("ARACNE3_BIN")`; `regulator_files()` points to the regulator lists of the installed package. Run your edited copy of `main_workflow.R`, binding the folders that hold your script, data and outputs:
 
 ```sh
-apptainer exec --pwd /opt/pisces --bind /path/to/project PISCES.sif Rscript /path/to/project/my_workflow.r
+apptainer exec --bind /path/to/project PISCES.sif Rscript /path/to/project/my_workflow.R
 ```
 
 Preprocessing downloads the Blueprint/ENCODE reference (`celldex`, via ExperimentHub) on first use. On compute nodes without internet access, run `celldex::BlueprintEncodeData()` once on a machine that has it, with `EXPERIMENT_HUB_CACHE` set to a writable shared directory, and set the same `EXPERIMENT_HUB_CACHE` when running the workflow.
@@ -204,15 +208,21 @@ ARACNe3 run with more than one thread is not bit-reproducible for a given seed; 
 
 [Back to Table of Contents](#table-of-contents)
 
-## Setup `main_workflow.r`
+## Setup `main_workflow.R`
 
-To set up the `main_workflow.r` script, you need to define several paths and preferences. Follow the instructions below to configure your script correctly.
+The workflow script is installed with the package. Copy it to your project folder and edit the copy:
 
-**Note**: The `main_workflow.r` script includes detailed comments explaining each step of the process. Pay special attention to the keywords `@todo` and `@note`. The keyword `@todo` indicates that an action is required from you, while the keyword `@note` highlights important information that you should read carefully.
+```sh
+Rscript -e 'file.copy(system.file("scripts", "main_workflow.R", package = "PISCES"), "my_workflow.R")'
+```
+
+To set up the script, you need to define several paths and preferences. Follow the instructions below to configure your script correctly.
+
+**Note**: The `main_workflow.R` script includes detailed comments explaining each step of the process. Pay special attention to the keywords `@todo` and `@note`. The keyword `@todo` indicates that an action is required from you, while the keyword `@note` highlights important information that you should read carefully.
 
 ### Define Your Local Paths
 
-Edit the `main_workflow.r` script to define your local paths:
+Edit the `main_workflow.R` script to define your local paths:
 
 1. **Base Data Path**:
    Define the path of the directory where each of the patient directories is located. For example, if you have patient directories `P1`, `P2`, ..., `Pn`, they would be located at `base_data_path/Pi`.
@@ -237,23 +247,17 @@ Edit the `main_workflow.r` script to define your local paths:
    ```r
    aracne_binary_path <- "/path/to/ARACNe3/build/src/app/ARACNe3_app_release"
    ```
-   The workflow is run from the repository root: it sources `classes/*.r` and reads the regulator lists by paths relative to the working directory.
 
 5. **Regulator Files**:
-   The regulator lists ship with PISCES in `regulators/human_hugo` (one HGNC symbol per line; see `regulators/README.md`); replace them with your own `.txt` lists if needed.
+   The regulator lists ship with PISCES (one HGNC symbol per line; see `inst/extdata/regulators/README.md`). `regulator_files()` returns their paths, in the order the workflow uses (`cotfs`, `surface`, `sig`, `tfs`; ARACNe3 runs and network weighting follow this order). Replace them with your own `.txt` lists if needed: a named list of paths, and `regulator_dir_path` the folder that holds them.
    ```r
-   regulator_dir_path <- "regulators/human_hugo"
-   regulator_files <- list(
-     cotfs = file.path(regulator_dir_path, "cotfs-hugo.txt"),
-     surface = file.path(regulator_dir_path, "surface-hugo.txt"),
-     sig = file.path(regulator_dir_path, "sig-hugo.txt"),
-     tfs = file.path(regulator_dir_path, "tfs-hugo.txt")
-   )
+   regulator_files <- regulator_files(species = "human")
+   regulator_dir_path <- dirname(regulator_files$tfs)
    ```
 
 ### Define Metadata
 
-Edit the `main_workflow.r` script to define any metadata you want:
+Edit the `main_workflow.R` script to define any metadata you want:
 
 1. **Patient Metadata**:
    Define any metadata for your patients. Ensure you include an `id` for each patient, which should be the name of the topmost directory containing that patient's data.
@@ -270,7 +274,7 @@ Edit the `main_workflow.r` script to define any metadata you want:
 
 ### Define Other Preferences
 
-Edit the `main_workflow.r` script to set other preferences:
+Edit the `main_workflow.R` script to set other preferences:
 
 1. **Verbose Messages**:
    Set to `TRUE` to display verbose messages during the analysis.
@@ -278,14 +282,14 @@ Edit the `main_workflow.r` script to set other preferences:
    my_verbose <- FALSE
    ```
 
-By following these instructions, you should be able to set up and run the `main_workflow.r` script for any dataset. If you encounter any issues or have questions, please refer to the comments in the script or seek assistance from the project maintainers.
+By following these instructions, you should be able to set up and run the `main_workflow.R` script for any dataset. If you encounter any issues or have questions, please refer to the comments in the script or seek assistance from the project maintainers.
 
 ### Reusing Precomputed Networks
 
 Instead of learning networks from your data, you can score it with precomputed
 pruned regulons, e.g. networks built earlier by PISCES from a related dataset.
 This also works for datasets too small to learn networks from (fewer than about
-600 cells with the default metacell settings). Set `regulon_library` at the top of `main_workflow.r` (under DEFINE OTHER
+600 cells with the default metacell settings). Set `regulon_library` at the top of `main_workflow.R` (under DEFINE OTHER
 PREFERENCES); the workflow then skips metacells and `run_aracne()` and scores
 with the library. In your own scripts, pass the pruned regulons to the `Runner`:
 
@@ -304,24 +308,32 @@ do not depend on either setting.
 
 ### Running the Tests
 
+With PISCES installed, run the test suite from the repository root:
+
 ```bash
-Rscript -e 'testthat::test_dir("tests/testthat")'
+Rscript -e 'testthat::test_dir("tests/testthat", package = "PISCES", load_package = "installed")'
 ```
 
-The tests use small simulated data (a few minutes in total).
+The end-to-end tests with a real ARACNe3 build also run when `ARACNE3_BIN` points to the executable (they are skipped otherwise):
+
+```bash
+ARACNE3_BIN=/path/to/ARACNe3_app_release Rscript -e 'testthat::test_dir("tests/testthat", package = "PISCES", load_package = "installed")'
+```
+
+`R CMD check` on a built package (`R CMD build .`) runs the same tests. The tests use small simulated data (a few minutes in total).
 
 ### Further Documentation
 
-If you want a deeper dive into the classes and methods used throughout the pipeline (e.g., `Utils`, `Loader`, `Preprocessor`, `Integrator`, etc.), please refer to our [DOCS.md](./DOCS.md). That document provides a class-by-class breakdown of public methods, usage examples, and side effects.
+If you want a deeper dive into the classes and methods used throughout the pipeline (e.g., `Utils`, `Loader`, `Preprocessor`, `Integrator`, etc.), please refer to our [DOCS.md](./DOCS.md). That document provides a class-by-class breakdown of public methods, usage examples, and side effects. The same information is in the package help (e.g. `?Runner`), and the vignette (`vignettes/PISCES.Rmd`; installed with `remotes::install_github("califano-lab/PISCES", build_vignettes = TRUE)`) walks through the workflow.
 
 [Back to Table of Contents](#table-of-contents)
 
 ## Submitting via SLURM
 
-A convenience SLURM script (`submit_my_r_job.slurm`) lives at the repository root. It runs `main_workflow.r` from the directory it is submitted from, which must be the repository root (the workflow sources `classes/*.r` and reads `regulators/human_hugo` relative to it). SLURM writes the job logs to `logs/`, which must exist before the job starts. Adjust the `#SBATCH` lines (partition, cores, memory, time) and the conda setup to your cluster, then submit:
+A convenience SLURM script (`submit_my_r_job.slurm`) lives at the repository root. It runs `my_workflow.R` (your edited copy of `main_workflow.R`) from the directory it is submitted from, with PISCES installed in the activated environment. SLURM writes the job logs to `logs/`, which must exist before the job starts. Copy the script next to your workflow, adjust the `#SBATCH` lines (partition, cores, memory, time) and the conda setup to your cluster, then submit:
 
 ```bash
-cd /path/to/PISCES
+cd /path/to/project            # holds my_workflow.R and submit_my_r_job.slurm
 mkdir -p logs
 sbatch submit_my_r_job.slurm
 ```
@@ -352,14 +364,12 @@ We welcome contributions to improve and enhance PISCES. If you have suggestions,
 
 4. **Make Changes**:
    - Implement your changes in the new branch. Make sure your code follows the project's coding standards and includes appropriate comments.
-   - Run the test suite from the repository root (it needs `testthat`, `R6` and `Seurat`; the VIPER tests also need `viper`):
+   - Install your branch and run the test suite from the repository root (see [Running the Tests](#running-the-tests)):
      ```sh
-     Rscript tests/run_tests.r
+     R CMD INSTALL .
+     Rscript -e 'testthat::test_dir("tests/testthat", package = "PISCES", load_package = "installed")'
      ```
-     The end-to-end tests with a real ARACNe3 build also run when `ARACNE3_BIN` points to the executable:
-     ```sh
-     ARACNE3_BIN=/path/to/ARACNe3_app_release Rscript tests/run_tests.r
-     ```
+     The end-to-end tests with a real ARACNe3 build also run when `ARACNE3_BIN` points to the executable. If you change roxygen comments, regenerate `NAMESPACE` and `man/` with `Rscript -e 'roxygen2::roxygenise()'`, and check the package with `R CMD build .` and `R CMD check PISCES_*.tar.gz`.
 
 5. **Commit Changes**:
    - Commit your changes with a descriptive commit message:
@@ -397,6 +407,6 @@ Thank you for your interest in contributing to PISCES! Your support is greatly a
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](./LICENSE) file for more information.
+This project is licensed under the MIT License. See the [LICENSE.md](./LICENSE.md) file for the full text.
 
 [Back to Table of Contents](#table-of-contents)
