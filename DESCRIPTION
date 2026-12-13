@@ -1,0 +1,62 @@
+Package: PISCES
+Type: Package
+Title: Protein Activity Inference for Single-Cell RNA-Seq Data
+Version: 0.99.0
+Authors@R:
+    person("Luka", "Jovanovic", , "78548325+lukagolf@users.noreply.github.com",
+           role = c("aut", "cre"))
+Description: A pipeline that infers regulator protein activity in single
+    cells. It loads 10x Genomics or RDS count data into 'Seurat' objects,
+    filters and normalizes cells with 'SCTransform', annotates them with
+    'SingleR', integrates samples, and clusters cells, choosing the
+    clustering resolution by silhouette score. It then pools similar cells
+    into metacells, infers gene regulatory networks from them with the
+    external 'ARACNe3' executable, and scores regulator activity in every
+    cell with 'VIPER' (one network) or 'metaVIPER' (several networks), so
+    that cells can be clustered again on protein activity.
+License: MIT + file LICENSE
+URL: https://github.com/califano-lab/PISCES
+BugReports: https://github.com/califano-lab/PISCES/issues
+Depends:
+    R (>= 4.4.0)
+Imports:
+    celldex (>= 1.16.0),
+    cluster (>= 2.1.8.1),
+    dplyr (>= 1.1.4),
+    ggplot2 (>= 3.5.2),
+    graphics,
+    grDevices,
+    Hmisc (>= 5.2-3),
+    Matrix (>= 1.7-3),
+    parallel,
+    pheatmap (>= 1.0.12),
+    plyr (>= 1.8.9),
+    R6 (>= 2.6.1),
+    scales (>= 1.4.0),
+    Seurat (>= 5.4.0),
+    SeuratObject (>= 5.1.0),
+    SingleR (>= 2.8.0),
+    stats,
+    tools,
+    utils,
+    viper (>= 1.40.0)
+Suggests:
+    AnnotationDbi (>= 1.68.0),
+    batchelor (>= 1.22.0),
+    knitr,
+    org.Hs.eg.db (>= 3.20.0),
+    RhpcBLASctl,
+    rmarkdown,
+    SeuratWrappers (>= 0.4.0),
+    testthat (>= 3.0.0)
+Remotes:
+    satijalab/seurat-wrappers@a1eb0d8b039ad6d5ef0ff1332fd8eb1c0c223553
+biocViews: SingleCell, GeneRegulation, NetworkInference, Network,
+    Transcriptomics, RNASeq, Clustering
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE, r6 = TRUE)
+RoxygenNote: 7.3.2
+SystemRequirements: ARACNe3 (https://github.com/califano-lab/ARACNe3) to
+    infer networks; not needed to score with precomputed regulons.
