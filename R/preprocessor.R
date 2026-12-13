@@ -249,7 +249,8 @@ Preprocessor <- R6Class( # nolint
       n <- vapply(objs, ncol, numeric(1))
       if (any(n == 0)) {
         message("  dropping ", sum(n == 0), " empty sample(s) after filtering")
-        objs <- objs[n > 0]; n <- n[n > 0]
+        objs <- objs[n > 0]
+        n <- n[n > 0]
       }
       for (i in seq_along(objs)) objs[[i]]$orig_sample <- objs[[i]]$id
       small <- n <= self$min_sample_cells
@@ -259,14 +260,16 @@ Preprocessor <- R6Class( # nolint
         if (inherits(m[["RNA"]], "Assay5")) m <- JoinLayers(m)
         m
       }
-      pooled <- join(objs[small]); pooled$id <- "pooled_small_samples"
+      pooled <- join(objs[small])
+      pooled$id <- "pooled_small_samples"
       rest <- objs[!small]
       message(sprintf("  pooled %d sample(s) with <= %d cells (%d cells) into one sample",
                       sum(small), self$min_sample_cells, ncol(pooled)))
       if (ncol(pooled) <= self$min_sample_cells && length(rest) > 0) {
         j <- which.min(vapply(rest, ncol, numeric(1)))
         keep_id <- unique(rest[[j]]$id)
-        rest[[j]] <- join(list(rest[[j]], pooled)); rest[[j]]$id <- keep_id
+        rest[[j]] <- join(list(rest[[j]], pooled))
+        rest[[j]]$id <- keep_id
         message("  pool still small: joined sample ", keep_id)
         return(rest)
       }
