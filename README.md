@@ -126,7 +126,7 @@ If you need to update GCC, you can do so by following the instructions specific 
 Install PISCES and its dependencies (CRAN and Bioconductor packages) from GitHub:
 
 ```R
-install.packages("remotes")
+install.packages(c("remotes", "BiocManager"))
 remotes::install_github("califano-lab/PISCES")
 library(PISCES)
 ```

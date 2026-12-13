@@ -13,7 +13,4 @@
 ^\.Rproj\.user$
 ^\.vscode$
 ^logs$
-^future$
-^colorectal_workflow\.r$
-^plotting\.r$
 ^\.ARACNe3_cached$

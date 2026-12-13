@@ -46,8 +46,8 @@ aracne_binary_path <- paste0("/path/to/ARACNe3/build/src/app/",
 #' regulator_files() returns their paths as list(cotfs, surface, sig, tfs).
 #' Replace them with your own .txt lists if needed: a named list of paths, and
 #' regulator_dir_path the folder that holds them.
-regulator_files <- regulator_files(species = "human")
-regulator_dir_path <- dirname(regulator_files$tfs)
+reg_files <- regulator_files(species = "human")
+regulator_dir_path <- dirname(reg_files$tfs)
 
 ############################## DEFINE METADATA ################################
 
@@ -215,7 +215,7 @@ rm(generator)
 
 runner <- Runner$new(
   metacell_matrices, base_output_path, aracne_binary_path, aracne_output_path,
-  regulator_files, integrated_seurat, viper_output_path,
+  reg_files, integrated_seurat, viper_output_path,
   #' @todo set threads to the cores available; aracne_jobs ARACNe3 runs are
   #' executed at once (threads are split between them).
   threads = 4, seed = 42, aracne_args = "-x 10", aracne_jobs = 1,
@@ -293,7 +293,7 @@ best_resolution_viper <- silhouette_results_viper$best_resolution
 integrated_seurat <- clusterer_viper$set_best_clusters(best_resolution_viper)
 
 # Rank master regulators within each regulator class (TFs first).
-regulator_classes <- lapply(regulator_files[c("tfs", "cotfs", "sig", "surface")],
+regulator_classes <- lapply(reg_files[c("tfs", "cotfs", "sig", "surface")],
                             readLines)
 top_regulators_viper <- clusterer_viper$find_top_regulators(
   regulator_classes = regulator_classes)
