@@ -1,3 +1,4 @@
+^\.git$
 ^LICENSE\.md$
 ^README\.md$
 ^DOCS\.md$

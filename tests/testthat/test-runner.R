@@ -34,6 +34,10 @@ test_that("metaVIPER equals the |NES|-weighted mean of per-network viper()", {
 })
 
 test_that("chunking does not change the result", {
+  # scores with 3 workers; R CMD check --as-cran allows at most 2
+  # (_R_CHECK_LIMIT_CORES_, which makes parallel::mclapply() stop)
+  limit_cores <- tolower(Sys.getenv("_R_CHECK_LIMIT_CORES_", ""))
+  skip_if(nzchar(limit_cores) && limit_cores != "false", "R CMD check limits the number of cores to 2")
   d <- toy(); ref <- priv(chunk = NULL, cores = 1)$execute_viper(d$sig, d$regs)
   for (ch in c(2, 3, 5, 100)) for (cores in c(1, 3)) {
     expect_equal(priv(chunk = ch, cores = cores)$execute_viper(d$sig, d$regs), ref, tolerance = 1e-12)

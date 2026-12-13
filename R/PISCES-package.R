@@ -38,6 +38,16 @@
 #' @importFrom viper aracne2regulon
 NULL
 
+# These packages are only called as `pkg::fun()` inside the R6 classes, where
+# R CMD check does not look for such calls; one import each records the
+# dependency. The classes keep calling them with the prefix.
+#
+#' @importFrom celldex BlueprintEncodeData
+#' @importFrom parallel mclapply
+#' @importFrom plyr mapvalues
+#' @importFrom tools file_path_sans_ext
+NULL
+
 # Column names used inside data-masking calls (subset(), dplyr verbs and
 # ggplot2::aes()), which R CMD check would otherwise report as undefined
 # globals.
