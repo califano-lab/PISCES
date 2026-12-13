@@ -1,7 +1,6 @@
 # Unit tests for pooling of samples too small to normalize and integrate separately.
-# Run from the repository root: Rscript -e 'testthat::test_dir("tests/testthat")'
+# Run with the rest of the suite: see tests/testthat.R.
 suppressMessages({library(R6); library(Seurat); library(Matrix)})
-local({ owd <- setwd(normalizePath(testthat::test_path("..", ".."))); on.exit(setwd(owd)); source("classes/preprocessor.r", local = globalenv()) })
 
 toy_obj <- function(id, n, seed) {
   set.seed(seed)

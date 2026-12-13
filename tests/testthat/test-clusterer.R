@@ -1,7 +1,6 @@
 # Unit tests for the Clusterer: PCA on small inputs and master regulators per class.
-# Run from the repository root: Rscript -e 'testthat::test_dir("tests/testthat")'
+# Run with the rest of the suite: see tests/testthat.R.
 suppressMessages({library(R6); library(Seurat); library(Matrix)})
-local({ owd <- setwd(normalizePath(testthat::test_path("..", ".."))); on.exit(setwd(owd)); source("classes/clusterer.r", local = globalenv()) })
 
 toy_activity <- function(n = 45, genes = 120, seed = 1) {
   set.seed(seed)

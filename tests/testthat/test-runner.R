@@ -1,7 +1,6 @@
 # Unit tests for the Runner's activity scoring on toy data (seconds to run).
-# Run from the repository root: Rscript -e 'testthat::test_dir("tests/testthat")'
+# Run with the rest of the suite: see tests/testthat.R.
 suppressMessages({library(R6); library(viper); library(Seurat); library(Matrix)})
-local({ owd <- setwd(normalizePath(testthat::test_path("..", ".."))); on.exit(setwd(owd)); source("classes/runner.r", local = globalenv()) })
 
 toy <- function(seed = 1, genes = 300, cells = 13) {
   set.seed(seed)
