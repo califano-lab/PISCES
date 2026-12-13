@@ -1,9 +1,3 @@
-source("classes/utils.r")
-
-library(R6)
-library(Seurat)
-library(Matrix)
-
 #' Broad lineage for each Blueprint/ENCODE main label (SingleR reference used
 #' by the Preprocessor).
 BLUEPRINT_LINEAGE <- c(
@@ -63,6 +57,7 @@ BLUEPRINT_LINEAGE <- c(
 #' @field summary          Data frame, one row per group built so far: cells,
 #'                         mean UMIs per cell, cells per metacell, metacells,
 #'                         and the realised UMI depth of the metacells.
+#' @export
 MetacellGenerator <- R6Class( # nolint
   "MetacellGenerator",
   public = list(

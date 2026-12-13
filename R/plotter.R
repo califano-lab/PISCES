@@ -1,8 +1,3 @@
-library(R6)
-library(Seurat)
-library(ggplot2)
-library(plyr)
-
 #' Plotter Class for Visualizing Clustering Results
 #'
 #' This class provides methods to plot silhouette scores, UMAP clusters,
@@ -14,6 +9,7 @@ library(plyr)
 #' @field cluster_labels A vector of cluster labels to assign to clusters.
 #' @field plot_output_path The directory path where the plots will be saved.
 #' @field resolutions A vector of clustering resolutions to evaluate.
+#' @export
 Plotter <- R6Class( # nolint
   "Plotter",
   public = list(

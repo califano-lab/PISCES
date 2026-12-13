@@ -1,7 +1,3 @@
-library(Seurat)
-library(SingleR)
-library(R6)
-
 #' Preprocessor Class for Preprocessing Seurat Objects
 #'
 #' This class provides methods to preprocess a list of Seurat objects by
@@ -20,6 +16,7 @@ library(R6)
 #'                    k.weight; smaller samples make PCA or anchor weighting
 #'                    fail). If the pool is itself this small, it joins the
 #'                    smallest remaining sample. Set to 0 to disable.
+#' @export
 Preprocessor <- R6Class( # nolint
   "Preprocessor",
   public = list(

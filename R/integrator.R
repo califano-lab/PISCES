@@ -1,8 +1,3 @@
-library(R6)
-library(Seurat)
-library(SeuratWrappers)
-library(batchelor)
-
 #' Integrator Class for Integrating Seurat Objects
 #'
 #' This class provides methods to integrate a list of Seurat objects using
@@ -13,6 +8,7 @@ library(batchelor)
 #' @field reference Index of the reference dataset for integration.
 #' @field integration_type Type of integration method ("seurat" or "fastMNN").
 #' @field verbose Boolean indicating whether to print detailed messages.
+#' @export
 Integrator <- R6Class( # nolint
   "Integrator",
   public = list(
@@ -192,6 +188,12 @@ Integrator <- R6Class( # nolint
     #'
     #' @return                    An integrated Seurat object.
     integrate_data_fastmnn = function(patient_seurat_list) {
+      if (!requireNamespace("SeuratWrappers", quietly = TRUE) ||
+            !requireNamespace("batchelor", quietly = TRUE)) {
+        stop("integration_type = \"fastMNN\" needs the SeuratWrappers ",
+             "(GitHub: satijalab/seurat-wrappers) and batchelor ",
+             "(Bioconductor) packages.", call. = FALSE)
+      }
       # Log-normalise the RNA assay of each sample for fastMNN; the SCT assay
       # (whose data layer the Runner's signature reads) is left unchanged.
       patient_seurat_list <- lapply(patient_seurat_list, function(seurat_obj) {
@@ -204,8 +206,8 @@ Integrator <- R6Class( # nolint
 
       # Run FastMNN integration
       integrated_seurat <-
-        RunFastMNN(object.list = patient_seurat_list,
-                   features = self$nfeatures)
+        SeuratWrappers::RunFastMNN(object.list = patient_seurat_list,
+                                   features = self$nfeatures)
       # Downstream steps (Clusterer) run PCA on the default assay's variable
       # features: use the batch-corrected expression, scaled.
       DefaultAssay(integrated_seurat) <- "mnn.reconstructed"

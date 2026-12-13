@@ -1,17 +1,3 @@
-source("classes/utils.r")
-
-library(dplyr)
-library(cluster)
-# library(umap) removed: nothing in this class calls it. RunUMAP below is
-# Seurat's, which uses uwot. Importing `umap` only made source() fail in
-# environments where that package is not installed.
-library(pheatmap)
-library(Hmisc)
-library(Seurat)
-library(plyr)
-library(ggplot2)
-library(scales)
-
 #' Clusterer Class for Clustering Seurat Objects
 #'
 #' This R6 class provides methods to perform clustering on Seurat objects,
@@ -23,6 +9,8 @@ library(scales)
 #' @field resolutions A vector of clustering resolutions to evaluate.
 #' @field dims A vector of PCA dimensions to use for clustering.
 #' @field verbose A logical value indicating whether to print verbose output.
+#' @include utils.R
+#' @export
 Clusterer <- R6Class( # nolint
   "Clusterer",
   public = list(

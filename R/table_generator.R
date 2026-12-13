@@ -1,10 +1,9 @@
-library(R6)
-
 #' TableGenerator Class for generating different tables
 #'
 #' @field seurat_obj A Seurat object containing the single-cell data.
 #' @field base_output_path A string specifying the base path where output
 #'        files will be saved.
+#' @export
 TableGenerator <- R6Class( # nolint
   "TableGenerator",
   public = list(

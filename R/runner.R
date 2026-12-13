@@ -1,7 +1,3 @@
-source("classes/utils.r")
-
-library(Seurat)
-
 #' Runner Class for Running ARACNe and VIPER Analyses
 #'
 #' Runs ARACNe3 on each network group's metacell matrix (by default one per
@@ -78,6 +74,7 @@ library(Seurat)
 #'                    memory depends on the chunk, not on the dataset (a chunk
 #'                    has at least 2 cells, as viper() needs). NULL: one chunk
 #'                    per worker.
+#' @export
 Runner <- R6Class( # nolint
   "Runner",
   public = list(
@@ -693,8 +690,6 @@ Runner <- R6Class( # nolint
     #'                 saved.
     #' @param out_name Prefix for the saved regulon files.
     reg_process = function(a_file, exp_mat, out_dir, out_name = "") {
-      require(viper)
-
       # Convert ARACNe output to regulon object
       processed_reg <- private$convert_to_regulon(a_file, exp_mat)
 

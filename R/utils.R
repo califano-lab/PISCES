@@ -1,10 +1,9 @@
-library(R6)
-
 #' Utils Class
 #'
 #' The `Utils` class provides various utility functions for path
 #' creation/checking, distance matrix calculation, and other small helper tasks
 #' used throughout the pipeline.
+#' @export
 Utils <- R6Class( # nolint
   "Utils",
   public = list(

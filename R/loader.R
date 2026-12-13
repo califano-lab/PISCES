@@ -1,5 +1,3 @@
-library(R6)
-
 #' Loader Class for Loading Patient Data into Seurat Objects
 #'
 #' This R6 class provides methods to load patient data from specified
@@ -12,6 +10,7 @@ library(R6)
 #' @field min_cells Genes must be detected in at least this many cells WITHIN
 #'        a patient to be kept.
 #' @field min_features Cells must express at least this many genes to be kept.
+#' @export
 Loader <- R6Class( # nolint
   "Loader",
   public = list(

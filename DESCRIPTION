@@ -60,3 +60,16 @@ Roxygen: list(markdown = TRUE, r6 = TRUE)
 RoxygenNote: 7.3.2
 SystemRequirements: ARACNe3 (https://github.com/califano-lab/ARACNe3) to
     infer networks; not needed to score with precomputed regulons.
+Collate: 
+    'PISCES-package.R'
+    'utils.R'
+    'clusterer.R'
+    'converter.R'
+    'integrator.R'
+    'loader.R'
+    'metacell_generator.R'
+    'plotter.R'
+    'preprocessor.R'
+    'regulator_files.R'
+    'runner.R'
+    'table_generator.R'
