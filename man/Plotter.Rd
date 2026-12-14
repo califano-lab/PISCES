@@ -81,9 +81,8 @@ Defaults to seq(0.1, 1, by = 0.1).}
 \subsection{Method \code{plot_violin()}}{
 Plot Violin Plot
 
-This function plots a violin plot for a given feature and groups the
-data by a specified metadata column. It saves the plot to the specified
-output path.
+Plots a violin plot of each feature, grouped by a metadata column, and
+saves each one as \verb{<feature>_violin_plot.png} in \code{plot_output_path}.
 \subsection{Usage}{
 \if{html}{\out{<div class="r">}}\preformatted{Plotter$plot_violin(features, group_by, pt_size = 0)}\if{html}{\out{</div>}}
 }
@@ -100,8 +99,7 @@ output path.
 \if{html}{\out{</div>}}
 }
 \subsection{Returns}{
-\if{html}{\out{<div class="sourceCode">}}\preformatted{    None. The function saves the plot as a PNG file in the
-            specified directory.
+\if{html}{\out{<div class="sourceCode">}}\preformatted{    Invisibly, the paths of the PNG files, one per feature.
 }\if{html}{\out{</div>}}
 }
 }

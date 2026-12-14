@@ -8,11 +8,11 @@ Builds summary tables of a Seurat object and writes them as CSV files.
 }
 \examples{
 \dontrun{
-# generate_cell_count_summary() writes to `base_output_path` as defined in the
-# calling session (the workflow script defines it).
-base_output_path <- "out"
-tables <- TableGenerator$new(integrated, base_output_path)
-tables$generate_cell_count_summary()
+# `merged` holds the cells before preprocessing, with an `id` column per
+# sample. Pass the thresholds given to Preprocessor$new().
+tables <- TableGenerator$new(merged, base_output_path = "out")
+tables$generate_cell_count_summary(mt_threshold = 25, min_rna = 1000,
+                                   max_rna = 15000)
 }
 }
 \section{Public fields}{
@@ -59,16 +59,41 @@ files will be saved.}
 \subsection{Method \code{generate_cell_count_summary()}}{
 Generate Cell Count Summary Table
 
-This method generates a summary table containing the pre-QC and post-QC
-cell counts for each patient in the Seurat object. The summary table is
-saved as a CSV file in the specified output path.
+For each sample (metadata column \code{id}), counts the cells in the object
+(PreQC) and the cells that pass the cell filter that Preprocessor
+applies (PostQC): mitochondrial percentage below \code{mt_threshold} and
+\code{nCount_RNA} strictly between \code{min_rna} and \code{max_rna}. As in
+Preprocessor, the mitochondrial percentage is computed from the genes
+whose names start with "MT-". Call it on the cells before preprocessing,
+with the thresholds given to Preprocessor$new(); the defaults are
+Preprocessor's defaults. The table is written to
+\code{cell_counts_summary.csv} in the object's \code{base_output_path}.
 \subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{TableGenerator$generate_cell_count_summary()}\if{html}{\out{</div>}}
+\if{html}{\out{<div class="r">}}\preformatted{TableGenerator$generate_cell_count_summary(
+  mt_threshold = 25,
+  min_rna = 1000,
+  max_rna = 15000
+)}\if{html}{\out{</div>}}
 }
 
+\subsection{Arguments}{
+\if{html}{\out{<div class="arguments">}}
+\describe{
+\item{\code{mt_threshold}}{Mitochondrial percentage below which a cell passes.
+Defaults to 25.}
+
+\item{\code{min_rna}}{UMI count above which a cell passes. Defaults to
+1000.}
+
+\item{\code{max_rna}}{UMI count below which a cell passes. Defaults to
+15000.}
+}
+\if{html}{\out{</div>}}
+}
 \subsection{Returns}{
-A data frame containing the summary table with columns for
-Patient, PreQC, and PostQC cell counts.
+A data frame with one row per sample, in order of first
+appearance, and columns Patient (the sample \code{id}), PreQC and
+PostQC.
 }
 }
 \if{html}{\out{<hr>}}

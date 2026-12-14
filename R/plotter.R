@@ -48,22 +48,24 @@ Plotter <- R6Class( # nolint
     #' @description
     #' Plot Violin Plot
     #'
-    #' This function plots a violin plot for a given feature and groups the
-    #' data by a specified metadata column. It saves the plot to the specified
-    #' output path.
+    #' Plots a violin plot of each feature, grouped by a metadata column, and
+    #' saves each one as `<feature>_violin_plot.png` in `plot_output_path`.
     #'
     #' @param features A character vector of features to plot.
     #' @param group_by A metadata column to group the data by.
     #' @param pt_size  The size of the points in the plot. Defaults to 0.
     #'
-    #' @return         None. The function saves the plot as a PNG file in the
-    #'                 specified directory.
+    #' @return         Invisibly, the paths of the PNG files, one per feature.
     plot_violin = function(features, group_by, pt_size = 0) {
-      p <-
-        VlnPlot(self$seurat_obj, features, group.by = group_by,
-                pt.size = pt_size)
-      ggsave(file.path(self$plot_output_path,
-                       paste0(features, "_violin_plot.png")), plot = p)
+      plot_paths <- file.path(self$plot_output_path,
+                              paste0(features, "_violin_plot.png"))
+      for (i in seq_along(features)) {
+        p <-
+          VlnPlot(self$seurat_obj, features[i], group.by = group_by,
+                  pt.size = pt_size)
+        ggsave(plot_paths[i], plot = p)
+      }
+      invisible(plot_paths)
     },
 
     #' @description

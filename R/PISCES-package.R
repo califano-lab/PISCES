@@ -51,12 +51,7 @@ NULL
 # Column names used inside data-masking calls (subset(), dplyr verbs and
 # ggplot2::aes()), which R CMD check would otherwise report as undefined
 # globals.
-#
-# `base_output_path` is different: TableGenerator$generate_cell_count_summary()
-# reads a variable of that name from the calling session (the workflow script
-# defines it globally), not the object's own field. That lookup is kept as it
-# was; it is declared here only so that R CMD check does not report it.
 utils::globalVariables(c(
   "avg_diff", "avg_log2FC", "cluster", "gene", "frequency", "type",
-  "percent.mt", "nCount_RNA", "id", "base_output_path"
+  "percent.mt", "nCount_RNA", "id"
 ))

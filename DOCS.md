@@ -1154,7 +1154,7 @@ _None._ No plots are created until you call the methods below.
 ### 2. `plot_violin()`
 
 **Description**  
-Creates a **violin plot** of one or more features across a grouping variable. Saves the result to **`plot_output_path`**.
+Creates a **violin plot** of each feature across a grouping variable, and saves one PNG per feature, `<feature>_violin_plot.png`, to **`plot_output_path`**. Returns the file paths invisibly.
 
 **Usage**  
 ```r
@@ -1622,7 +1622,7 @@ nes <- runner$run_viper()   # also saved as viper_results.rds
 
 # `TableGenerator` Class
 
-The **`TableGenerator`** class creates various summary tables derived from a **Seurat** object’s metadata. It currently supports generating a **cell count summary**, comparing the number of cells before and after quality control.
+The **`TableGenerator`** class creates summary tables from a **Seurat** object’s metadata. It currently generates a **cell count summary**: the number of cells per sample before and after the Preprocessor's cell filter.
 
 ## Overview
 
@@ -1630,7 +1630,7 @@ The **`TableGenerator`** class creates various summary tables derived from a **S
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`  
 
-This class is useful when you want a quick tabular overview of how many cells passed certain QC criteria (e.g., minimum features, maximum counts) per patient. The tables are then saved in **CSV** format to `base_output_path`.
+This class is useful when you want a quick tabular overview of how many cells per sample pass the QC filter. The tables are saved in **CSV** format to `base_output_path`.
 
 ---
 
@@ -1669,39 +1669,33 @@ _None._ Initialization is strictly for storing references.
 ### 2. `generate_cell_count_summary()`
 
 **Description**  
-Builds a **cell count summary table** for each patient (`id` in the Seurat metadata). It calculates:  
-1. **PreQC**: Number of cells before QC filtering.  
-2. **PostQC**: Number of cells that pass two specific thresholds:  
-   - `nFeature_RNA > 200`  
-   - `nCount_RNA < 2500`  
+Builds a **cell count summary table** for each sample (`id` in the Seurat metadata). Call it on the cells **before** preprocessing. It calculates:  
+1. **PreQC**: the number of cells in the object.  
+2. **PostQC**: the number of cells that pass the same cell filter as `Preprocessor`:  
+   - mitochondrial percentage (genes starting with `MT-`) below `mt_threshold`  
+   - `nCount_RNA` above `min_rna` and below `max_rna`  
 
 The resulting table is written to a CSV file named **`cell_counts_summary.csv`** in `base_output_path`.
 
 **Usage**  
 ```r
-summary_df <- table_generator$generate_cell_count_summary()
+summary_df <- table_generator$generate_cell_count_summary(
+  mt_threshold = 25,
+  min_rna = 1000,
+  max_rna = 15000
+)
 ```
 
 **Arguments**  
-_None._ (Uses the Seurat object and output path set in `initialize()`.)
-
-**Details**  
-1. Gathers all **unique** patient IDs from `seurat_obj@meta.data$id`.  
-2. Subsets the Seurat object for each patient, counting the columns (cells) pre-QC.  
-3. Applies two conditions on `nFeature_RNA` and `nCount_RNA` to determine post-QC.  
-4. Assembles a data frame with columns:  
-   - `Patient`  
-   - `PreQC`  
-   - `PostQC`  
-5. Writes the data frame to `cell_counts_summary.csv` in `base_output_path`.  
-6. Returns the data frame to R.
+- `mt_threshold`, `min_rna`, `max_rna`  
+  The thresholds given to `Preprocessor$new()`. The defaults (25, 1000 and 15000) are the `Preprocessor` defaults.
 
 **Value / Return**  
-A **data frame** with one row per `Patient`, containing columns: `Patient`, `PreQC`, and `PostQC`.
+A **data frame** with one row per sample, in order of first appearance, containing columns: `Patient` (the sample `id`), `PreQC`, and `PostQC`.
 
 **Side Effects**  
-- If the `id` column is missing from the Seurat metadata, this method may fail or produce unexpected results.  
-- A CSV file, `cell_counts_summary.csv`, is created in the specified output path.
+- Stops with an error if the Seurat metadata has no `id` column.  
+- A CSV file, `cell_counts_summary.csv`, is created in `base_output_path`.
 
 ---
 
@@ -1712,7 +1706,7 @@ A **data frame** with one row per `Patient`, containing columns: `Patient`, `Pre
 # Example: Generating a Cell Count Summary
 # ---------------------------------------------------------------
 
-# 1. Suppose you have a Seurat object with multiple patients
+# 1. Suppose you have a Seurat object with several samples, before preprocessing
 head(my_seurat@meta.data)
 
 # 2. Instantiate the TableGenerator
@@ -1721,14 +1715,16 @@ table_generator <- TableGenerator$new(
   base_output_path = "/path/to/output"
 )
 
-# 3. Create the cell count summary
-summary_df <- table_generator$generate_cell_count_summary()
+# 3. Create the cell count summary, with the thresholds given to Preprocessor$new()
+summary_df <- table_generator$generate_cell_count_summary(
+  mt_threshold = 25, min_rna = 1000, max_rna = 15000
+)
 
 # 4. Check the resulting data frame
 print(summary_df)
 
 # 5. A 'cell_counts_summary.csv' file is now saved in /path/to/output
-#    with patient-wise cell counts before/after QC.
+#    with per-sample cell counts before/after the cell filter.
 rm(table_generator)
 ```
 [Back to Table of Contents](#table-of-contents)
