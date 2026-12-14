@@ -88,7 +88,7 @@ The **`Utils`** class provides a set of utility methods that perform various com
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*
 - **Created**: *January, 2025*
 - **Dependencies**: `R6`, `stats`, `utils`
 
@@ -317,7 +317,7 @@ The **`Converter`** class enables users to transform non-Read10X single-cell RNA
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*
 - **Created**: *January, 2025* 
 - **Dependencies**: `R6`, `AnnotationDbi`, `org.Hs.eg.db`, `tools`  
 
@@ -396,7 +396,7 @@ The **`Loader`** class is responsible for loading patient data from one or more 
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`  
 
@@ -533,7 +533,7 @@ The **`Preprocessor`** class handles a series of common data-cleaning and normal
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `SingleR`, `celldex`
 
@@ -684,7 +684,7 @@ The **`Integrator`** class handles the important task of combining multiple Seur
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `SeuratWrappers`, `batchelor`
 
@@ -821,7 +821,7 @@ The **`Clusterer`** class facilitates clustering operations on integrated Seurat
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `dplyr`, `cluster`, `pheatmap`, `Hmisc`, `plyr`, `ggplot2`, `scales`
 
@@ -1103,7 +1103,7 @@ The **`Plotter`** class centralizes various plotting routines for visualizing cl
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `ggplot2`, `plyr`, `pheatmap`
 
@@ -1412,7 +1412,7 @@ The **`MetacellGenerator`** class builds the **metacell matrices** that ARACNe3 
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `Matrix`  
 - **Utilities**: Uses **`Utils`** to validate arguments.
@@ -1532,7 +1532,7 @@ The **`Runner`** class runs **ARACNe3** on the metacell matrices, converts the n
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `viper`
 
@@ -1626,7 +1626,7 @@ The **`TableGenerator`** class creates summary tables from a **Seurat** object�
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`  
 
