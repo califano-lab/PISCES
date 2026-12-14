@@ -3,7 +3,7 @@ Type: Package
 Title: Protein Activity Inference for Single-Cell RNA-Seq Data
 Version: 0.99.0
 Authors@R:
-    person("Luka", "Jovanovic", , "78548325+lukagolf@users.noreply.github.com",
+    person("Luka", "Jovanovic", , "lj2642@columbia.edu",
            role = c("aut", "cre"))
 Description: A pipeline that infers regulator protein activity in single
     cells. It loads 10x Genomics or RDS count data into 'Seurat' objects,

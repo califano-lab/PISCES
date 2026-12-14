@@ -409,4 +409,6 @@ Thank you for your interest in contributing to PISCES! Your support is greatly a
 
 This project is licensed under the MIT License. See the [LICENSE.md](./LICENSE.md) file for the full text.
 
+PISCES requires the Bioconductor package [viper](https://bioconductor.org/packages/viper/), which is not covered by this license. viper has its own license from Columbia University, which permits use only for non-commercial academic research by non-profit users; commercial use of viper requires a separate license from Columbia University. viper's license also does not permit redistributing it, so do not share built container images or environments that include viper. See the LICENSE file in the viper package for its terms.
+
 [Back to Table of Contents](#table-of-contents)

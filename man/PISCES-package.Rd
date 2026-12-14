@@ -17,7 +17,7 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Luka Jovanovic \email{78548325+lukagolf@users.noreply.github.com}
+\strong{Maintainer}: Luka Jovanovic \email{lj2642@columbia.edu}
 
 }
 \keyword{internal}
