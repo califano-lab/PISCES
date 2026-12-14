@@ -142,8 +142,7 @@ BiocManager::install("batchelor")
 # ENSEMBL ID to gene symbol conversion (Converter)
 BiocManager::install(c("AnnotationDbi", "org.Hs.eg.db"))
 
-# Optional: faster SCTransform, and one BLAS thread per parallel VIPER worker
-BiocManager::install("glmGamPoi")
+# Optional: one BLAS thread per parallel VIPER worker
 install.packages("RhpcBLASctl")
 ```
 

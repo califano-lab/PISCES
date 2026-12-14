@@ -629,7 +629,7 @@ _None._ (Uses the fields set in `initialize()`.)
 2. **Calculates** mitochondrial gene percentages (`percent.mt`, genes starting with `MT-`).  
 3. **Filters** cells (if `do_filter`): keeps cells with `percent.mt < mt_threshold` and `min_rna < nCount_RNA < max_rna`.  
 4. **Drops** samples left empty and **pools** samples with at most `min_sample_cells` cells (see `min_sample_cells`), so the returned list can be shorter than the input.  
-5. **Normalizes** each object with `SCTransform()` (residuals for all genes, `return.only.var.genes = FALSE`), regressing out `nCount_RNA` and `percent.mt`. Seurat uses `glmGamPoi` for this when it is installed.  
+5. **Normalizes** each object with `SCTransform()` (residuals for all genes, `return.only.var.genes = FALSE`), regressing out `nCount_RNA` and `percent.mt`. SCTransform fits its model with `glmGamPoi`, which PISCES installs as a dependency.  
 6. **Annotates** each cell with SingleR (on the SCT counts) against the Blueprint/ENCODE main labels: `blueprint_labels` holds the predicted label and `blueprint_pruned_labels` SingleR's pruned label (`NA` where the assignment is low-confidence).  
 7. Returns the updated list of Seurat objects, each now containing additional metadata.
 

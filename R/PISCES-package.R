@@ -1,6 +1,15 @@
 #' @keywords internal
 "_PACKAGE"
 
+# glmGamPoi is never called directly, but SCTransform (v2) uses it to fit its
+# model only when it is installed, and otherwise falls back to a different
+# estimator ("nb_offset" instead of "glmGamPoi_offset"), which gives different
+# results. It is imported so that it is always installed and normalization
+# does not depend on what else happens to be on the system.
+#
+#' @importFrom glmGamPoi glm_gp
+NULL
+
 # Functions the R6 classes call without a `pkg::` prefix. The classes were
 # written to run with these packages attached, so each name must resolve here
 # to the same function it resolved to then.
