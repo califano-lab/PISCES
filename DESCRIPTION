@@ -1,7 +1,7 @@
 Package: PISCES
 Type: Package
 Title: Protein Activity Inference for Single-Cell RNA-Seq Data
-Version: 0.99.0
+Version: 1.0.0
 Authors@R:
     person("Luka", "Jovanovic", , "lj2642@columbia.edu",
            role = c("aut", "cre"))
