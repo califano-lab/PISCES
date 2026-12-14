@@ -1568,7 +1568,7 @@ runner <- Runner$new(
 - `seed`: ARACNe3's seed only (a whole number from 0 to 2^31 - 1); it does not seed VIPER or R. A run retried after an ARACNe3 abort uses `seed + attempt - 1`. Defaults to `42`.  
 - `aracne_args`: extra ARACNe3 arguments (default `"-x 10"`: 10 subnetworks).  
 - `num_subnets`: optional number of subnetworks (`-x`); replaces any `-x` in `aracne_args`.  
-- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`. ARACNe3 with more than one thread is not bit-reproducible for a given seed; set `aracne_jobs = threads` (one thread per run) when networks must be reproduced exactly. Defaults to `1`.  
+- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`. ARACNe3 with more than one thread is not bit-reproducible for a given seed; when networks must be reproduced exactly, set `aracne_jobs = threads`, no larger than the number of runs, so that each run gets one thread. Defaults to `1`.  
 - `viper_cores`, `viper_chunk_size`: parallel VIPER workers (default `min(threads, 8)`) and the maximum number of cells per task (default 2,000; `NULL`: one chunk per worker). Each worker uses one BLAS thread when `RhpcBLASctl` is installed.  
 - `regulon_library`: precomputed pruned regulon `.rds` files to score with instead of new networks.  
 - `extra_regulons`, `extra_regulons_mode`: optional curated regulons (e.g. CollecTRI): a data frame or `.csv`/`.tsv` path with columns `source` (or `tf`), `target` and optionally `weight` (its sign is the mode of regulation). `"separate"` (default) scores them on their own into `viper_results_curated.rds`; `"merge"` adds them to metaVIPER as one more network.

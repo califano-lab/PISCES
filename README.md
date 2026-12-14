@@ -203,7 +203,7 @@ apptainer exec --bind /path/to/project PISCES.sif Rscript /path/to/project/my_wo
 
 Preprocessing downloads the Blueprint/ENCODE reference (`celldex`, via ExperimentHub) on first use. On compute nodes without internet access, run `celldex::BlueprintEncodeData()` once on a machine that has it, with `EXPERIMENT_HUB_CACHE` set to a writable shared directory, and set the same `EXPERIMENT_HUB_CACHE` when running the workflow.
 
-ARACNe3 run with more than one thread is not bit-reproducible for a given seed; set `aracne_jobs` equal to `threads` (one thread per ARACNe3 run) when networks must be reproduced exactly.
+ARACNe3 run with more than one thread is not bit-reproducible for a given seed. When networks must be reproduced exactly, set `aracne_jobs` equal to `threads`, and no larger than the number of ARACNe3 runs (network groups x regulator lists), so that each run gets one thread.
 
 [Back to Table of Contents](#table-of-contents)
 

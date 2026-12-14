@@ -43,9 +43,10 @@
 #'                    `threads` is split evenly between them. Each run is
 #'                    independent, so on a many-core machine this is the
 #'                    main speed-up. ARACNe3 with more than one thread is not
-#'                    bit-reproducible for a given seed, so set
-#'                    aracne_jobs = threads (one thread per run) when
-#'                    networks must be reproduced exactly.
+#'                    bit-reproducible for a given seed. When networks
+#'                    must be reproduced exactly, set aracne_jobs = threads,
+#'                    no larger than the number of ARACNe3 runs, so that
+#'                    each run gets one thread.
 #' @field extra_regulons Optional curated regulons: a data frame or a
 #'                    .csv/.tsv path with columns source (or tf), target and
 #'                    optionally weight (its sign is the mode of regulation),

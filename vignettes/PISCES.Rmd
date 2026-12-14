@@ -157,6 +157,7 @@ generator$summary[, c("group", "cells", "cells_per_metacell", "metacells")]
 
 Clustering, metacell sampling and ARACNe3 are seeded (`seed` arguments of
 `Clusterer`, `MetacellGenerator` and `Runner`). ARACNe3 run with more than
-one thread is not bit-reproducible for a given seed; set `aracne_jobs` equal
-to `threads` (one thread per ARACNe3 run) when networks must be reproduced
-exactly.
+one thread is not bit-reproducible for a given seed. When networks must be
+reproduced exactly, set `aracne_jobs` equal to `threads`, and no larger than
+the number of ARACNe3 runs (network groups x regulator lists), so that each
+run gets one thread.
