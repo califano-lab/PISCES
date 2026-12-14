@@ -8,11 +8,16 @@
 #SBATCH --time=02:00:00                   # Time limit (HH:MM:SS)
 #SBATCH --partition=standard              # Partition name (adjust to your system)
 
+# Submit from the repository root: main_workflow.r sources classes/*.r and
+# reads regulators/human_hugo relative to the working directory. SLURM opens
+# the log files above before this script runs, so logs/ must already exist:
+#   cd /path/to/PISCES && mkdir -p logs && sbatch submit_my_r_job.slurm
+
 # Load Conda (adjust if using a module system instead)
 # Uncomment the appropriate one for your system
 
 # Option 1: Conda via system path
-# source /apps/ohpc/pub/apps/conda/3/etc/profile.d/conda.sh
+# source /path/to/conda/etc/profile.d/conda.sh
 
 # Option 2: Conda via module (example)
 # module load anaconda/2023.03
@@ -25,9 +30,10 @@ echo "Running R version:"
 which Rscript
 Rscript --version
 
+# Run from the directory the job was submitted from (the repository root)
+cd "${SLURM_SUBMIT_DIR:-.}" || exit 1
 echo "Running from: $(pwd)"
-ls -l
+mkdir -p logs
 
-# Run the R script (pass as variable or relative path)
-R_SCRIPT="standard-workflow/main_workflow.r"
-Rscript -e "options(future.globals.maxSize=200*1024^3); source('$R_SCRIPT')"
+# Run the workflow (it sets options(future.globals.maxSize) itself)
+Rscript main_workflow.r

@@ -3,8 +3,8 @@ source("classes/utils.r")
 library(dplyr)
 library(cluster)
 # library(umap) removed: nothing in this class calls it. RunUMAP below is
-# Seurat's, which uses uwot. The R `umap` package is not installed in the
-# scRNA_seq env and this import killed a job at source() time.
+# Seurat's, which uses uwot. Importing `umap` only made source() fail in
+# environments where that package is not installed.
 library(pheatmap)
 library(Hmisc)
 library(Seurat)
@@ -72,10 +72,15 @@ Clusterer <- R6Class( # nolint
     #' @return The Seurat object with clustering results.
     run_clustering = function() {
       set.seed(self$seed)
+      features <- VariableFeatures(object = self$seurat_obj)
+      # irlba needs fewer components than cells and features
+      npcs <- min(50, ncol(self$seurat_obj) - 1, length(features) - 1)
       self$seurat_obj <-
-        RunPCA(self$seurat_obj,
-               features = VariableFeatures(object = self$seurat_obj),
+        RunPCA(self$seurat_obj, features = features, npcs = npcs,
                verbose = self$verbose)
+      # PCA can return fewer components than requested; use only the
+      # components that exist.
+      self$dims <- self$dims[self$dims <= ncol(Embeddings(self$seurat_obj, "pca"))]
       self$seurat_obj <-
         RunUMAP(self$seurat_obj, dims = self$dims, verbose = self$verbose)
       self$seurat_obj <-
@@ -110,10 +115,9 @@ Clusterer <- R6Class( # nolint
       # prefix MUST follow the assay. Hardcoding "integrated_snn_res." is right
       # in Step 4 and silently wrong in Step 7, where DefaultAssay is "VIPER":
       # FindClusters writes VIPER_snn_res.*, while this read the STALE Step-4
-      # columns. Job 60551 therefore returned the GENE-EXPRESSION clustering as
-      # its VIPER result - same 19 clusters, same sizes, same Origin
-      # composition - and scored silhouettes for gene clusters against VIPER
-      # PCA coordinates. Job 60626 did the same on the macrophage arm.
+      # columns. The VIPER step therefore silently returned the GENE-EXPRESSION
+      # clustering as its result (same number and sizes of clusters as Step 4),
+      # and scored silhouettes for gene clusters against VIPER PCA coordinates.
       assay_prefix <- paste0(DefaultAssay(self$seurat_obj), "_snn_res.")
       clustering_results <-
         self$seurat_obj@meta.data[, grepl(assay_prefix,
@@ -124,8 +128,8 @@ Clusterer <- R6Class( # nolint
       pca_matrix <-
         as.data.frame(
           # [, self$dims] selects PCs. This was [self$dims, ], which selects
-          # the first 50 CELLS instead - so every silhouette sweep before this
-          # fix chose best_resolution from 50 cells rather than 50 PCs.
+          # the first length(dims) CELLS (50 by default) instead - so the old
+          # code chose best_resolution from those cells rather than the PCs.
           t(Embeddings(self$seurat_obj, reduction = "pca")[, self$dims])
         )
       silhouette_scores <-
@@ -166,8 +170,8 @@ Clusterer <- R6Class( # nolint
 
     #' Find Top Master Regulators per Cluster (VIPER / NES data)
     #'
-    #' The NES counterpart of find_top_genes, following
-    #' scripts/archive/viper_global.R rather than this class's homemade
+    #' The NES counterpart of find_top_genes. It uses Seurat's FindAllMarkers
+    #' with the overrides below rather than this class's homemade
     #' difference-of-means.
     #'
     #' Three parameters are load-bearing and none of them are Seurat defaults:
@@ -187,13 +191,24 @@ Clusterer <- R6Class( # nolint
     #'
     #' @param n_top_genes         Regulators to keep per cluster. Defaults to 5.
     #' @param max_cells_per_ident Cells sampled per cluster for the test.
-    #'                            Defaults to 500, as in the reference.
+    #'                            Defaults to 500.
     #' @param assay_name          Defaults to DefaultAssay.
+    #' @param regulator_classes   Optional named list of gene vectors (e.g. tfs,
+    #'                            cotfs, sig, surface). If given, regulators are
+    #'                            ranked within each class (a gene in several
+    #'                            lists counts for the first) and `top` keeps
+    #'                            n_top_genes per cluster and class. Ranking
+    #'                            within classes keeps the large signalling
+    #'                            and surface lists from outnumbering TFs
+    #'                            among the top-ranked regulators.
     #'
-    #' @return A list with `top` (n_top_genes per cluster, deduplicated) and
-    #'         `all` (the full marker table, worth writing to disk).
+    #' @return A list with `top` (n_top_genes per cluster, or per cluster and
+    #'         class, ordered by cluster and class; each regulator at most
+    #'         once per cluster) and `all` (the full marker table, worth
+    #'         writing to disk).
     find_top_regulators = function(n_top_genes = 5, max_cells_per_ident = 500,
-                                   assay_name = NULL) {
+                                   assay_name = NULL,
+                                   regulator_classes = NULL) {
       if (is.null(assay_name)) assay_name <- DefaultAssay(self$seurat_obj)
       markers <- FindAllMarkers(self$seurat_obj,
                                 assay = assay_name,
@@ -212,11 +227,23 @@ Clusterer <- R6Class( # nolint
              nlevels(Idents(self$seurat_obj)),
              " ident(s) there is nothing to contrast.")
       }
+      group_vars <- "cluster"
+      if (!is.null(regulator_classes)) {
+        cls <- rep(NA_character_, nrow(markers))
+        for (k in rev(names(regulator_classes))) {
+          cls[markers$gene %in% regulator_classes[[k]]] <- k
+        }
+        # classes in the order given (e.g. TFs first), then the rest
+        markers$class <- factor(ifelse(is.na(cls), "other", cls),
+                                levels = c(names(regulator_classes), "other"))
+        group_vars <- c("cluster", "class")
+      }
       top <- markers %>%
-        dplyr::group_by(cluster) %>%
+        dplyr::group_by(dplyr::across(dplyr::all_of(group_vars))) %>%
         dplyr::slice_max(avg_diff, n = n_top_genes, with_ties = FALSE) %>%
-        dplyr::distinct(gene, .keep_all = TRUE) %>%
-        dplyr::ungroup()
+        dplyr::ungroup() %>%
+        dplyr::arrange(dplyr::across(dplyr::all_of(group_vars)), dplyr::desc(avg_diff)) %>%
+        dplyr::distinct(cluster, gene, .keep_all = TRUE)
       message(sprintf("  markers: %d regulators over %d cluster(s); keeping %d",
                       nrow(markers), nlevels(factor(markers$cluster)),
                       nrow(top)))

@@ -33,28 +33,24 @@ Loader <- R6Class( # nolint
     #' @param min_features      CreateSeuratObject min.features. Defaults to 0.
     #'
     #' @note THESE WERE HARD-CODED AT min.cells = 50, min.features = 200, and
-    #'       that combination silently destroys small patients. CreateSeuratObject
-    #'       filters GENES FIRST, then cells. Measured on this project's 25
-    #'       neutrophil Origins:
-    #'
-    #'         Origin      cells  genes detected  surviving min.cells = 50
-    #'         GSE241184     101            6550                        83
-    #'         GSE184198     139            5622                       148
-    #'         GSE215403     159            7656                       223
-    #'         TS          17217           15517                     10728
-    #'
-    #'       A 101-cell patient keeps 83 genes, and min.features = 200 then
-    #'       requires every cell to express 200 genes that no longer exist - so
-    #'       every cell is dropped and the patient becomes an empty object.
+    #'       that combination silently destroys small patients.
+    #'       CreateSeuratObject drops cells with fewer than min.features
+    #'       detected genes, then genes detected in fewer than min.cells of
+    #'       the remaining cells. In a patient with only ~100 cells, few genes
+    #'       are detected in 50 or more of them, so min.cells = 50 leaves only
+    #'       a few dozen to a few hundred genes. nCount_RNA and nFeature_RNA
+    #'       are then computed on that remnant, so downstream QC (e.g. the
+    #'       Preprocessor's min_rna) and SCTransform see almost nothing, and
+    #'       the patient is effectively lost.
     #'
     #'       It also collapses the shared gene space that integration needs:
-    #'       across eight of these Origins the intersection is 44 genes at
-    #'       min.cells = 50 versus 1,454 at min.cells = 3. SelectIntegrationFeatures
-    #'       cannot return more anchors than that intersection allows, so raising
-    #'       nfeatures has no effect while this is set high.
+    #'       the intersection of per-patient gene sets shrinks sharply as
+    #'       min.cells rises. SelectIntegrationFeatures cannot return more
+    #'       anchors than that intersection allows, so raising nfeatures has no
+    #'       effect while this is set high.
     #'
     #'       Defaults are now 0 because gene and cell filtering belong upstream,
-    #'       where they can be applied to the whole cohort at once rather than
+    #'       where they can be applied to all patients at once rather than
     #'       per patient. Raise them only for genuinely raw input.
     initialize = function(patients, base_data_path, patient_data_path,
                           min_cells = 0, min_features = 0) {

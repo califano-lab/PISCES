@@ -10,10 +10,14 @@
     - [R Packages](#r-packages)
     - [ARACNe3](#aracne3)
     - [Conda Environment](#conda-environment)
+    - [Container](#container)
   - [Setup `main_workflow.r`](#setup-main_workflowr)
     - [Define Your Local Paths](#define-your-local-paths)
     - [Define Metadata](#define-metadata)
     - [Define Other Preferences](#define-other-preferences)
+    - [Reusing Precomputed Networks](#reusing-precomputed-networks)
+    - [Memory](#memory)
+    - [Running the Tests](#running-the-tests)
     - [Further Documentation](#further-documentation)
   - [Submitting via SLURM](#submitting-via-slurm)
   - [Contributing](#contributing)
@@ -45,11 +49,11 @@ The **`main_workflow.r`** script provides a **comprehensive pipeline** for analy
    - Labels clusters and pinpoints key marker genes.
 
 5. **Generates Metacells**  
-   - Constructs aggregated cell profiles (“metacells”) for each cluster, reducing noise and enhancing signal for downstream regulatory network analysis.
-   - For each cluster, keeps a seeded random subsample of 200 metacells (by default), normalized to counts per million, as the ARACNe input. Subsampling limits the overlap between metacells, and normalization removes sequencing-depth differences, both of which ARACNe3 requires.
+   - Builds networks per broad lineage plus one from all cells. For each group, pools similar cells into metacells to raise sequencing depth: each metacell sums a cell and its most similar cells, with the number of cells chosen from the group's UMI depth so that metacells average at least 10,000 UMIs, and at least 6 cells per metacell (a cell and its 5 most similar cells; the size for data of 1,667 or more UMIs per cell).
+   - Keeps up to 1,000 metacells per group, with each cell used at most once on average (ARACNe3 assumes independent samples), normalized to counts per million (ARACNe3 requires depth-normalized input).
 
 6. **Runs ARACNe and VIPER**  
-   - Utilizes **ARACNe3** to infer gene regulatory networks from exactly those metacell matrices, one network per cluster and regulator set.
+   - Utilizes **ARACNe3** to infer gene regulatory networks from exactly those metacell matrices, one network per group and regulator set.
    - Converts ARACNe outputs into regulon objects and applies **VIPER** to compute regulator activity scores.
 
 Each major step is encapsulated in a dedicated R6 class—e.g., `Loader` for data loading, `Preprocessor` for QC and normalization, `Clusterer` for clustering, `Plotter` for visualization, `MetacellGenerator` for creating metacells, and `Runner` for ARACNe/VIPER. By editing the **`main_workflow.r`** script’s configuration sections (e.g., paths, metadata), you can tailor every stage of the pipeline to your specific data and experimental needs.
@@ -122,28 +126,23 @@ If you need to update GCC, you can do so by following the instructions specific 
 After installing R, you need several R packages. Install the required packages by running the following commands in R:
 
 ```R
-# Install CRAN packages
-install.packages(c("R6", "tools", "dplyr", "cluster", "umap", "pheatmap", "Hmisc", "plyr", "ggplot2", "scales", "reshape2"))
+# CRAN packages
+install.packages(c("R6", "Seurat", "Matrix", "dplyr", "cluster", "pheatmap", "Hmisc",
+                   "plyr", "ggplot2", "scales", "RhpcBLASctl", "testthat", "remotes"))
 
-# Install Bioconductor and its packages
+# Bioconductor packages (SingleR is the Bioconductor package; celldex provides its
+# Blueprint/ENCODE reference; glmGamPoi speeds up SCTransform when installed)
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
     install.packages("BiocManager")
 }
-BiocManager::install(c("AnnotationDbi", "org.Hs.eg.db", "SingleR", "Seurat", "SeuratWrappers", "batchelor"))
-
-# Install celldex for SingleR annotation reference data
-BiocManager::install("celldex")
-
-# Install viper package
-BiocManager::install("viper")
+BiocManager::install(c("AnnotationDbi", "org.Hs.eg.db", "SingleR", "celldex",
+                       "batchelor", "viper", "glmGamPoi"))
 ```
 
-If you encounter issues installing `SingleR` from `install.packages()`, consider using `devtools` or a related method:
-```R
-if (!requireNamespace("devtools", quietly = TRUE)) {
-    install.packages("devtools")
-}
-devtools::install_github("dviraran/SingleR")
+`SeuratWrappers` (used for fastMNN integration) is not on CRAN or Bioconductor. The script in the repository root installs it from GitHub at the tested commit, together with the few packages conda does not provide at the tested versions, and then checks the version of every pinned R package (see Conda Environment below):
+
+```sh
+Rscript install_extra.R
 ```
 
 ### ARACNe3
@@ -151,30 +150,57 @@ devtools::install_github("dviraran/SingleR")
 The ARACNe3 tool is required for network inference analysis. Follow the steps below to download and set up ARACNe3:
 
 1. Open a terminal.
-2. Clone the ARACNe3 repository from GitHub:
+2. Clone the ARACNe3 repository with its vendored Boost and GoogleTest submodules, at the tested commit 07c2074 (tag `v0.1.1-beta`; CMake project version 1.0.0):
    ```sh
    git clone https://github.com/califano-lab/ARACNe3.git
-   ```
-3. Navigate to the ARACNe3 directory:
-   ```sh
    cd ARACNe3
+   git checkout 07c20741a26dcd34839897efc77c2a864c28bd74
+   git submodule update --init --recursive
    ```
-4. Build the ARACNe3 executable:
+3. Build the ARACNe3 executable (CMake >= 3.15):
    ```sh
-   cd build
-   cmake ..
-   make
+   cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+   cmake --build build
    ```
-5. After building, the ARACNe3 executable will be located in `build/src/app/`. Ensure you note this path, as you will need it to configure the `aracne_binary_path` in the `main_workflow.r` script.
+4. With `-DCMAKE_BUILD_TYPE=Release`, the executable is `build/src/app/ARACNe3_app_release` (a Debug build is named `ARACNe3_app_debug`). Note this path: you will need it for `aracne_binary_path` in the `main_workflow.r` script.
 
 ### Conda Environment
 
-We provide a `environment.yml` at the project root. To recreate the exact enviroment, run:
+We provide an `environment.yml` at the project root. It pins R 4.4.3 and every R package PISCES uses, together with their dependencies, to the exact versions the code was tested with (conda-forge and bioconda channels). A few packages are not available from conda at those versions: Bioconductor 3.20 patch releases, `V8`, the `R.utils` family and `SeuratWrappers`. `install_extra.R` installs them at the tested versions and ends by checking every pinned R package. Run it from the repository root, inside the activated environment (it compiles some packages with the environment's compilers):
 
 ```bash
 conda env create -f environment.yml
 conda activate r-env
+Rscript install_extra.R
 ```
+
+The R packages then match the tested versions exactly; conda can still choose different builds of system libraries. For a fixed environment, use the container below.
+
+### Container
+
+`PISCES.def` builds an Apptainer/Singularity image that contains a fixed R environment, packed with `conda-pack`, and ARACNe3 built at commit 07c2074 (tag `v0.1.1-beta`; CMake project version 1.0.0). The packed environment, `r-env.tar.gz`, is not part of the repository and must sit next to `PISCES.def`. Make it by packing the `r-env` environment created as above (`conda env create -f environment.yml`, then `Rscript install_extra.R` inside it); the image then reflects that solve:
+
+```sh
+conda install -n base -c conda-forge conda-pack   # if conda-pack is not installed
+conda pack -n r-env -o r-env.tar.gz
+```
+
+Then build and test the image:
+
+```sh
+apptainer build PISCES.sif PISCES.def            # or: singularity build --fakeroot PISCES.sif PISCES.def
+apptainer exec --pwd /opt/pisces PISCES.sif Rscript -e 'testthat::test_dir("tests/testthat")'
+```
+
+Inside the image, set `aracne_binary_path <- Sys.getenv("ARACNE3_BIN")` and `regulator_dir_path <- "/opt/pisces/regulators/human_hugo"`. The workflow sources `classes/*.r` relative to its working directory, so run your edited copy of `main_workflow.r` with the copy of the repository in the image as working directory, binding the folders that hold your script, data and outputs:
+
+```sh
+apptainer exec --pwd /opt/pisces --bind /path/to/project PISCES.sif Rscript /path/to/project/my_workflow.r
+```
+
+Preprocessing downloads the Blueprint/ENCODE reference (`celldex`, via ExperimentHub) on first use. On compute nodes without internet access, run `celldex::BlueprintEncodeData()` once on a machine that has it, with `EXPERIMENT_HUB_CACHE` set to a writable shared directory, and set the same `EXPERIMENT_HUB_CACHE` when running the workflow.
+
+ARACNe3 run with more than one thread is not bit-reproducible for a given seed; set `aracne_jobs` equal to `threads` (one thread per ARACNe3 run) when networks must be reproduced exactly.
 
 [Back to Table of Contents](#table-of-contents)
 
@@ -211,11 +237,12 @@ Edit the `main_workflow.r` script to define your local paths:
    ```r
    aracne_binary_path <- "/path/to/ARACNe3/build/src/app/ARACNe3_app_release"
    ```
+   The workflow is run from the repository root: it sources `classes/*.r` and reads the regulator lists by paths relative to the working directory.
 
 5. **Regulator Files**:
-   Define paths to regulator files, currently supported only in `.txt` format.
+   The regulator lists ship with PISCES in `regulators/human_hugo` (one HGNC symbol per line; see `regulators/README.md`); replace them with your own `.txt` lists if needed.
    ```r
-   regulator_dir_path <- "/path/to/regulator/files"
+   regulator_dir_path <- "regulators/human_hugo"
    regulator_files <- list(
      cotfs = file.path(regulator_dir_path, "cotfs-hugo.txt"),
      surface = file.path(regulator_dir_path, "surface-hugo.txt"),
@@ -253,6 +280,36 @@ Edit the `main_workflow.r` script to set other preferences:
 
 By following these instructions, you should be able to set up and run the `main_workflow.r` script for any dataset. If you encounter any issues or have questions, please refer to the comments in the script or seek assistance from the project maintainers.
 
+### Reusing Precomputed Networks
+
+Instead of learning networks from your data, you can score it with precomputed
+pruned regulons, e.g. networks built earlier by PISCES from a related dataset.
+This also works for datasets too small to learn networks from (fewer than about
+600 cells with the default metacell settings). Set `regulon_library` at the top of `main_workflow.r` (under DEFINE OTHER
+PREFERENCES); the workflow then skips metacells and `run_aracne()` and scores
+with the library. In your own scripts, pass the pruned regulons to the `Runner`:
+
+```r
+runner <- Runner$new(..., regulon_library =
+                       Sys.glob("/path/to/regulons/*_pruned.rds"))
+runner$run_viper()
+```
+
+### Memory
+
+Activity scoring dominates run time and memory on large datasets. Cells are
+scored in chunks of at most `viper_chunk_size` cells (default 2,000) by
+`viper_cores` parallel workers; lower either value if memory is short. Results
+do not depend on either setting.
+
+### Running the Tests
+
+```bash
+Rscript -e 'testthat::test_dir("tests/testthat")'
+```
+
+The tests use small simulated data (a few minutes in total).
+
 ### Further Documentation
 
 If you want a deeper dive into the classes and methods used throughout the pipeline (e.g., `Utils`, `Loader`, `Preprocessor`, `Integrator`, etc.), please refer to our [DOCS.md](./DOCS.md). That document provides a class-by-class breakdown of public methods, usage examples, and side effects.
@@ -261,9 +318,11 @@ If you want a deeper dive into the classes and methods used throughout the pipel
 
 ## Submitting via SLURM
 
-A convenience SLURM script (`submit_my_r_job.slurm`) lives at the repository root. To fire off the full workflow on an HPC cluster:
+A convenience SLURM script (`submit_my_r_job.slurm`) lives at the repository root. It runs `main_workflow.r` from the directory it is submitted from, which must be the repository root (the workflow sources `classes/*.r` and reads `regulators/human_hugo` relative to it). SLURM writes the job logs to `logs/`, which must exist before the job starts. Adjust the `#SBATCH` lines (partition, cores, memory, time) and the conda setup to your cluster, then submit:
 
 ```bash
+cd /path/to/PISCES
+mkdir -p logs
 sbatch submit_my_r_job.slurm
 ```
 
@@ -271,18 +330,18 @@ sbatch submit_my_r_job.slurm
 
 ## Contributing
 
-We welcome contributions to improve and enhance the `standard-workflow`. If you have suggestions, bug reports, or would like to contribute code, please follow the guidelines below.
+We welcome contributions to improve and enhance PISCES. If you have suggestions, bug reports, or would like to contribute code, please follow the guidelines below.
 
 ### How to Contribute
 
 1. **Fork the Repository**:
-   - Navigate to the [GitHub repository](https://github.com/lukagolf/standard-workflow) and fork it to your own GitHub account by clicking the "Fork" button.
+   - Navigate to the [GitHub repository](https://github.com/califano-lab/PISCES) and fork it to your own GitHub account by clicking the "Fork" button.
 
 2. **Clone Your Fork**:
    - Clone the forked repository to your local machine:
      ```sh
-     git clone git@github.com:your-username/standard-workflow.git
-     cd standard-workflow
+     git clone git@github.com:your-username/PISCES.git
+     cd PISCES
      ```
 
 3. **Create a Branch**:
@@ -332,7 +391,7 @@ By contributing to this project, you agree that your contributions will be licen
 
 ---
 
-Thank you for your interest in contributing to the `standard-workflow`! Your support is greatly appreciated.
+Thank you for your interest in contributing to PISCES! Your support is greatly appreciated.
 
 [Back to Table of Contents](#table-of-contents)
 

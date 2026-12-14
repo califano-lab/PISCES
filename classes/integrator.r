@@ -50,6 +50,9 @@ Integrator <- R6Class( # nolint
     #'
     #' @return An integrated Seurat object.
     integrate_data = function() {
+      if (length(self$seurat_list) == 1) {
+        return(private$single_sample(self$seurat_list[[1]]))
+      }
       if (self$integration_type == "seurat") {
         return(private$integrate_data_seurat(self$seurat_list,
                                              self$verbose))
@@ -66,6 +69,23 @@ Integrator <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
+    #' Pass a Single Sample Through Without Integration
+    #'
+    #' Anchor-based integration needs at least two samples. With one sample,
+    #' the SCT assay is used directly, and its top `nfeatures` variable genes
+    #' stand in for the integration features.
+    #'
+    #' @param seurat_obj A preprocessed Seurat object with an SCT assay.
+    #'
+    #' @return           The same object, with DefaultAssay "SCT".
+    single_sample = function(seurat_obj) {
+      message("One sample: skipping integration and using the SCT assay.")
+      DefaultAssay(seurat_obj) <- "SCT"
+      VariableFeatures(seurat_obj) <-
+        head(VariableFeatures(seurat_obj), self$nfeatures)
+      return(seurat_obj)
+    },
+
     #' Integrate Data Using Seurat Method
     #'
     #' This function integrates a list of Seurat objects using the Seurat
@@ -103,9 +123,35 @@ Integrator <- R6Class( # nolint
 
       rm(patient_seurat_list, features_to_integrate)
 
-      integrated_seurat <-
-        IntegrateData(anchorset = anchors, normalization.method = "SCT",
-                      dims = 1:30, verbose = verbose)
+      # IntegrateData's anchor weighting needs at least k.weight (100) anchor
+      # cells in each merge step; with few anchors Seurat stops and names the
+      # largest usable value. Retry with that value (logged; later merge steps
+      # may need a lower one), down to 10.
+      k_weight <- 100
+      repeat {
+        integrated_seurat <- tryCatch(
+          IntegrateData(anchorset = anchors, normalization.method = "SCT",
+                        dims = 1:30, k.weight = k_weight, verbose = verbose),
+          error = function(e) {
+            k <- suppressWarnings(as.integer(sub(
+              ".*lowering k.weight to less than ([0-9]+).*", "\\1",
+              conditionMessage(e))))
+            if (is.na(k) || k - 1 < 10 || k - 1 >= k_weight) {
+              if (!is.na(k)) {
+                stop("Too few anchor cells to integrate these samples (the ",
+                     "usable k.weight would be below 10, or did not decrease). ",
+                     "Pool small samples into one with a larger ",
+                     "`min_sample_cells` in Preprocessor$new(). Seurat: ",
+                     conditionMessage(e), call. = FALSE)
+              }
+              stop(e)
+            }
+            k
+          })
+        if (!is.numeric(integrated_seurat)) break
+        k_weight <- integrated_seurat - 1
+        message("  too few anchor cells; integrating with k.weight = ", k_weight)
+      }
 
       rm(anchors)
 
@@ -146,24 +192,27 @@ Integrator <- R6Class( # nolint
     #'
     #' @return                    An integrated Seurat object.
     integrate_data_fastmnn = function(patient_seurat_list) {
-      # Normalize and find variable features for each Seurat object
+      # Log-normalise the RNA assay of each sample for fastMNN; the SCT assay
+      # (whose data layer the Runner's signature reads) is left unchanged.
       patient_seurat_list <- lapply(patient_seurat_list, function(seurat_obj) {
-        seurat_obj <- NormalizeData(seurat_obj)
-        seurat_obj <- FindVariableFeatures(seurat_obj)
+        DefaultAssay(seurat_obj) <- "RNA"
+        seurat_obj <- NormalizeData(seurat_obj, verbose = FALSE)
+        seurat_obj <- FindVariableFeatures(seurat_obj, nfeatures = self$nfeatures,
+                                           verbose = FALSE)
         return(seurat_obj)
       })
 
       # Run FastMNN integration
       integrated_seurat <-
-        RunFastMNN(object.list = patient_seurat_list, features = features)
-
-      integrated_seurat <-
-        RunUMAP(integrated_seurat, reduction = "mnn", dims = 1:30)
-      integrated_seurat <-
-        FindNeighbors(integrated_seurat, reduction = "mnn", dims = 1:30)
-      integrated_seurat <-
-        FindClusters(integrated_seurat)
-
+        RunFastMNN(object.list = patient_seurat_list,
+                   features = self$nfeatures)
+      # Downstream steps (Clusterer) run PCA on the default assay's variable
+      # features: use the batch-corrected expression, scaled.
+      DefaultAssay(integrated_seurat) <- "mnn.reconstructed"
+      VariableFeatures(integrated_seurat) <-
+        rownames(integrated_seurat[["mnn.reconstructed"]])
+      integrated_seurat <- ScaleData(integrated_seurat, verbose = FALSE)
+      # Clustering is done by the Clusterer, as for the Seurat method.
       return(integrated_seurat)
     }
   )

@@ -7,7 +7,7 @@
 #
 #   ARACNE3_BIN=/path/to/ARACNe3_app_release Rscript tests/run_tests.r
 #
-# Requires: testthat, R6, Seurat; viper for the VIPER tests (skipped without).
+# Requires: testthat, R6, Seurat and viper.
 
 if (!file.exists(file.path("classes", "runner.r"))) {
   stop("Run this script from the PISCES repository root.")
