@@ -1175,13 +1175,13 @@ plotter$plot_violin(
 
 **Details**  
 - Internally uses **`VlnPlot`** from Seurat.
-- Automatically saves a PNG file named `"<feature>_violin_plot.png"` in the `plot_output_path`.
+- Saves one PNG file per feature, named `"<feature>_violin_plot.png"`, in the `plot_output_path`.
 
 **Value / Return**  
-_None._ Plot is saved to disk. In R, this is an invisible side effect.
+Invisibly, the paths of the PNG files, one per feature.
 
 **Side Effects**  
-- A PNG file is written to **`plot_output_path`**.
+- One PNG file per feature is written to **`plot_output_path`**.
 
 ---
 
@@ -1694,7 +1694,7 @@ summary_df <- table_generator$generate_cell_count_summary(
 A **data frame** with one row per sample, in order of first appearance, containing columns: `Patient` (the sample `id`), `PreQC`, and `PostQC`.
 
 **Side Effects**  
-- Stops with an error if the Seurat metadata has no `id` column.  
+- Stops with an error if the Seurat metadata has no `id` column, or if any cell's `id` is missing.  
 - A CSV file, `cell_counts_summary.csv`, is created in `base_output_path`.
 
 ---

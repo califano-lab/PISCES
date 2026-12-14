@@ -58,15 +58,18 @@ TableGenerator <- R6Class( # nolint
     generate_cell_count_summary = function(mt_threshold = 25, min_rna = 1000,
                                            max_rna = 15000) {
       meta <- self$seurat_obj@meta.data
-      if (is.null(meta$id)) {
-        stop("The Seurat object has no 'id' metadata column (one value per ",
-             "sample).")
+      if (is.null(meta$id) || anyNA(meta$id)) {
+        stop("The Seurat object needs an 'id' metadata column that gives ",
+             "every cell its sample.")
       }
+      # Computed as Preprocessor computes it. Storing it as metadata matches
+      # the values to cells by name: PercentageFeatureSet() returns them layer
+      # by layer, which is not the cell order when layers are split by sample.
       mitochondrial_genes <-
         grep("^MT-", rownames(self$seurat_obj), value = TRUE)
       percent_mt <- PercentageFeatureSet(self$seurat_obj,
-                                         features = mitochondrial_genes)
-      if (is.data.frame(percent_mt)) percent_mt <- percent_mt[[1]]
+                                         features = mitochondrial_genes,
+                                         col.name = "percent.mt")$percent.mt
       # Cells whose mitochondrial percentage is undefined (no counts) fail,
       # as they are dropped by Preprocessor's subset().
       passes <- percent_mt < mt_threshold &

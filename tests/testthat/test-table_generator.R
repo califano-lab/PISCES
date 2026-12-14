@@ -62,6 +62,30 @@ test_that("PostQC matches the cells Preprocessor's filter keeps", {
   }
 })
 
+test_that("matches Preprocessor when the layers are split by sample", {
+  testthat::local_mocked_bindings(BlueprintEncodeData = function(...) NULL,
+                                  .package = "celldex")
+  # Samples interleaved in cell order, so each split layer's cells are not
+  # contiguous. A cells are 90% mitochondrial and fail; B cells pass.
+  ids <- rep(c("A", "B"), 4)
+  counts <- rbind(`MT-A` = ifelse(ids == "A", 1800, 0),
+                  GENE1 = ifelse(ids == "A", 200, 2000))
+  colnames(counts) <- paste0(ids, "_c", seq_along(ids))
+  obj <- suppressWarnings(
+    CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE)))
+  obj$id <- ids
+  obj[["RNA"]] <- split(obj[["RNA"]], f = obj$id)
+
+  res <- TableGenerator$new(obj, base_output_path = tempdir())$
+    generate_cell_count_summary()
+  p <- Preprocessor$new(list(obj))
+  priv <- p$.__enclos_env__$private
+  kept <- priv$filter_cells(priv$calculate_percent_mt(obj))
+  expect_equal(res$PostQC, c(0L, 4L))
+  expect_equal(res$PostQC,
+               as.vector(table(factor(kept$id, levels = c("A", "B")))))
+})
+
 test_that("writes the table to the object's output path", {
   out <- tempfile("tables_")
   dir.create(out)
@@ -76,6 +100,13 @@ test_that("writes the table to the object's output path", {
 test_that("stops when there is no sample id column", {
   obj <- two_samples()
   obj$id <- NULL
+  tables <- TableGenerator$new(obj, base_output_path = tempdir())
+  expect_error(tables$generate_cell_count_summary(), "'id'")
+})
+
+test_that("stops when a cell has no sample id", {
+  obj <- two_samples()
+  obj$id[2] <- NA
   tables <- TableGenerator$new(obj, base_output_path = tempdir())
   expect_error(tables$generate_cell_count_summary(), "'id'")
 })
