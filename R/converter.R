@@ -1,19 +1,24 @@
-library(R6)
-library(AnnotationDbi)
-library(org.Hs.eg.db)
-library(tools)
-
 #' Converter Class for converting Non-Read10X data to Read10X data
 #'
+#' @description
 #' This R6 class provides methods to convert Non-Read10X data to Read10X data.
 #'
 #' @field base_data_path The base path to the data directory containing
 #'                       patient files and directories.
+#' @examples
+#' \dontrun{
+#' # Needs the Bioconductor packages AnnotationDbi and org.Hs.eg.db, and
+#' # .rds files holding ExpressionSet-like objects with ENSEMBL row names.
+#' converter <- Converter$new("/path/to/data")
+#' converter$convert_ensembl_to_gene_names()
+#' }
+#' @export
 Converter <- R6Class( # nolint
   "Converter",
   public = list(
     base_data_path = NULL,
 
+    #' @description
     #' Initialize the Converter
     #'
     #' @param base_data_path The base path to the data directory containing
@@ -22,6 +27,7 @@ Converter <- R6Class( # nolint
       self$base_data_path <- base_data_path
     },
 
+    #' @description
     #' Convert ENSEMBL IDs to Gene Names
     #'
     #' This method processes all .rds files in the specified directory,
@@ -29,6 +35,13 @@ Converter <- R6Class( # nolint
     #'
     #' @return None.
     convert_ensembl_to_gene_names = function() {
+      if (!requireNamespace("AnnotationDbi", quietly = TRUE) ||
+            !requireNamespace("org.Hs.eg.db", quietly = TRUE)) {
+        stop("Converting ENSEMBL IDs needs the Bioconductor packages ",
+             "AnnotationDbi and org.Hs.eg.db: ",
+             "BiocManager::install(c(\"AnnotationDbi\", \"org.Hs.eg.db\"))",
+             call. = FALSE)
+      }
       files <-
         list.files(self$base_data_path, pattern = "\\.rds$", full.names = TRUE)
 
@@ -55,15 +68,15 @@ Converter <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    #' Convert ENSEMBL IDs to Gene Names for a Data Frame
-    #'
-    #' This function converts ENSEMBL IDs to gene names for a given data frame.
-    #'
-    #' @param dat A data frame with ENSEMBL IDs as row names.
-    #'
-    #' @return A data frame with gene names as row names.
+    # Convert ENSEMBL IDs to Gene Names for a Data Frame
+    #
+    # This function converts ENSEMBL IDs to gene names for a given data frame.
+    #
+    # @param dat A data frame with ENSEMBL IDs as row names.
+    #
+    # @return A data frame with gene names as row names.
     ensembl_to_gene_name = function(dat) {
-      x <- AnnotationDbi::select(org.Hs.eg.db, keys = rownames(dat),
+      x <- AnnotationDbi::select(org.Hs.eg.db::org.Hs.eg.db, keys = rownames(dat),
                                  columns = c("SYMBOL"), keytype = "ENSEMBL")
       x <- x[which(!is.na(x[, 2])), ]
       entrezids <- c()

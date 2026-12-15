@@ -1,11 +1,6 @@
-source("classes/utils.r")
-
-library(R6)
-library(Seurat)
-library(Matrix)
-
 #' Broad lineage for each Blueprint/ENCODE main label (SingleR reference used
 #' by the Preprocessor).
+#' @noRd
 BLUEPRINT_LINEAGE <- c(
   "B-cells" = "lymphoid", "CD4+ T-cells" = "lymphoid", "CD8+ T-cells" = "lymphoid",
   "NK cells" = "lymphoid", "DC" = "myeloid", "Eosinophils" = "myeloid",
@@ -20,6 +15,7 @@ BLUEPRINT_LINEAGE <- c(
 
 #' MetacellGenerator Class for Generating Metacell Matrices
 #'
+#' @description
 #' This class builds, for every sufficiently large group of cells (a lineage,
 #' all cells, or an expression cluster), a matrix of metacells to use as
 #' ARACNe3 input. Metacells raise the sequencing depth of the profiles that
@@ -63,6 +59,20 @@ BLUEPRINT_LINEAGE <- c(
 #' @field summary          Data frame, one row per group built so far: cells,
 #'                         mean UMIs per cell, cells per metacell, metacells,
 #'                         and the realised UMI depth of the metacells.
+#' @examples
+#' # A toy object with what the class reads: an SCT assay with counts, the
+#' # raw UMI depth (nCount_RNA) and a grouping column.
+#' set.seed(1)
+#' counts <- matrix(rpois(400 * 300, 5), nrow = 400,
+#'                  dimnames = list(paste0("gene", 1:400), paste0("cell", 1:300)))
+#' obj <- Seurat::CreateSeuratObject(counts)
+#' obj[["SCT"]] <- Seurat::CreateAssayObject(counts = counts)
+#' obj$seurat_clusters <- rep(c("0", "1"), each = 150)
+#' generator <- MetacellGenerator$new(obj, file.path(tempdir(), "metacells"))
+#' mats <- generator$generate_metacell_matrices(min_metacells = 10)
+#' sapply(mats, dim)
+#' generator$summary
+#' @export
 MetacellGenerator <- R6Class( # nolint
   "MetacellGenerator",
   public = list(
@@ -71,6 +81,7 @@ MetacellGenerator <- R6Class( # nolint
     seed = 42,
     summary = NULL,
 
+    #' @description
     #' Initialize the MetacellGenerator Object
     #'
     #' @param seurat_obj       A Seurat object containing the single-cell data.
@@ -85,6 +96,7 @@ MetacellGenerator <- R6Class( # nolint
       self$seed <- seed
     },
 
+    #' @description
     #' Generate Metacell Matrices for ARACNe Analysis
     #'
     #' @param out_name      Prefix for the saved metacell matrix files.
@@ -273,6 +285,7 @@ MetacellGenerator <- R6Class( # nolint
       }
     ,
 
+    #' @description
     #' Metacells for the Default Network Groups
     #'
     #' Builds metacells for one network per broad lineage plus one network
@@ -333,15 +346,15 @@ MetacellGenerator <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    #' Seed the RNG and Return a Function That Undoes It
-    #'
-    #' Sets the seed and returns a function that restores the previous
-    #' `.Random.seed` (or removes it if there was none), so seeding the
-    #' metacell sampling has no side effect on the caller's later draws.
-    #'
-    #' @param seed The seed to set.
-    #'
-    #' @return     A function with no arguments that restores the RNG state.
+    # Seed the RNG and Return a Function That Undoes It
+    #
+    # Sets the seed and returns a function that restores the previous
+    # `.Random.seed` (or removes it if there was none), so seeding the
+    # metacell sampling has no side effect on the caller's later draws.
+    #
+    # @param seed The seed to set.
+    #
+    # @return     A function with no arguments that restores the RNG state.
     seed_rng = function(seed) {
       global <- globalenv()
       had_seed <- exists(".Random.seed", envir = global, inherits = FALSE)
@@ -356,12 +369,12 @@ MetacellGenerator <- R6Class( # nolint
       }
     },
 
-    #' UMI Depth of Every Cell
-    #'
-    #' @param depth_col Metadata column with UMI counts; if absent, the counts
-    #'                  layers of the RNA assay are summed.
-    #'
-    #' @return          Numeric vector, one value per cell.
+    # UMI Depth of Every Cell
+    #
+    # @param depth_col Metadata column with UMI counts; if absent, the counts
+    #                  layers of the RNA assay are summed.
+    #
+    # @return          Numeric vector, one value per cell.
     cell_depth = function(depth_col) {
       md <- self$seurat_obj@meta.data
       if (!is.null(depth_col) && depth_col %in% colnames(md)) {
@@ -388,16 +401,16 @@ MetacellGenerator <- R6Class( # nolint
       unname(depth)
     },
 
-    #' Build Metacells Around Random Seed Cells
-    #'
-    #' @param mat           Sparse counts, genes x cells, for one group.
-    #' @param num_neighbors Neighbours summed with each seed (0: the seed only).
-    #' @param sub_size      Number of seeds.
-    #' @param depth         UMIs of each cell of `mat` (for reporting).
-    #'
-    #' @return              Dense matrix of summed counts, genes x seeds, with
-    #'                      attribute "umi_depth": the UMIs of each metacell's
-    #'                      cells, summed.
+    # Build Metacells Around Random Seed Cells
+    #
+    # @param mat           Sparse counts, genes x cells, for one group.
+    # @param num_neighbors Neighbours summed with each seed (0: the seed only).
+    # @param sub_size      Number of seeds.
+    # @param depth         UMIs of each cell of `mat` (for reporting).
+    #
+    # @return              Dense matrix of summed counts, genes x seeds, with
+    #                      attribute "umi_depth": the UMIs of each metacell's
+    #                      cells, summed.
     meta_cells = function(mat, num_neighbors, sub_size,
                           depth = rep(NA_real_, ncol(mat))) {
       n <- ncol(mat)
@@ -425,11 +438,11 @@ MetacellGenerator <- R6Class( # nolint
       return(meta)
     },
 
-    #' Pearson Correlation of Seed Cells to All Cells
-    #'
-    #' Computes cor(mat[, seeds], mat) across genes without densifying `mat`.
-    #'
-    #' @return Matrix, length(seeds) x ncol(mat).
+    # Pearson Correlation of Seed Cells to All Cells
+    #
+    # Computes cor(mat[, seeds], mat) across genes without densifying `mat`.
+    #
+    # @return Matrix, length(seeds) x ncol(mat).
     pearson_to_seeds = function(mat, seeds) {
       g <- nrow(mat)
       mu <- Matrix::colSums(mat) / g
@@ -441,11 +454,11 @@ MetacellGenerator <- R6Class( # nolint
       num / ((g - 1) * outer(sdv[seeds], sdv))
     },
 
-    #' Perform Counts Per Million (CPM) Normalization
-    #'
-    #' @param dat_mat Counts, genes x samples.
-    #'
-    #' @return        CPM-normalised matrix.
+    # Perform Counts Per Million (CPM) Normalization
+    #
+    # @param dat_mat Counts, genes x samples.
+    #
+    # @return        CPM-normalised matrix.
     calculate_cpm = function(dat_mat) {
       t(t(dat_mat) / colSums(dat_mat) * 1e6)
     }

@@ -1,5 +1,5 @@
-# Packages that conda does not provide at the tested versions. Run once inside the
-# activated environment, from the repository root:
+# Packages that conda does not provide at the tested versions, then PISCES itself.
+# Run once inside the activated environment, from the repository root:
 #   conda env create -f environment.yml && conda activate r-env && Rscript install_extra.R
 
 # Bioconductor 3.20 patch releases (bioconda has only the earlier 3.20 versions).
@@ -39,3 +39,6 @@ if (nrow(bad)) {
   stop(nrow(bad), " package(s) differ from the tested versions")
 }
 cat("All", nrow(want), "R packages match the tested versions.\n")
+
+# Install PISCES from this repository (run from the repository root).
+install.packages(".", repos = NULL, type = "source")

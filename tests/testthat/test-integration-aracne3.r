@@ -1,6 +1,9 @@
 # End-to-end tests with a real ARACNe3 build. They run only when the
 # environment variable ARACNE3_BIN points to an ARACNe3 executable, e.g.
-#   ARACNE3_BIN=/path/to/ARACNe3_app_release Rscript tests/run_tests.r
+#   ARACNE3_BIN=/path/to/ARACNe3_app_release R CMD check PISCES_*.tar.gz
+# or, from the repository root with PISCES installed,
+#   ARACNE3_BIN=/path/to/ARACNe3_app_release Rscript -e \
+#     'testthat::test_dir("tests/testthat", package = "PISCES", load_package = "installed")'
 
 sim <- suppressWarnings(simulate_seurat())
 

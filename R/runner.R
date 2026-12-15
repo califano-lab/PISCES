@@ -1,9 +1,6 @@
-source("classes/utils.r")
-
-library(Seurat)
-
 #' Runner Class for Running ARACNe and VIPER Analyses
 #'
+#' @description
 #' Runs ARACNe3 on each network group's metacell matrix (by default one per
 #' lineage plus all cells; or one per cluster), once per regulator set,
 #' converts the consolidated networks to regulons, and infers protein activity
@@ -46,9 +43,10 @@ library(Seurat)
 #'                    `threads` is split evenly between them. Each run is
 #'                    independent, so on a many-core machine this is the
 #'                    main speed-up. ARACNe3 with more than one thread is not
-#'                    bit-reproducible for a given seed, so set
-#'                    aracne_jobs = threads (one thread per run) when
-#'                    networks must be reproduced exactly.
+#'                    bit-reproducible for a given seed. When networks
+#'                    must be reproduced exactly, set aracne_jobs = threads,
+#'                    no larger than the number of ARACNe3 runs, so that
+#'                    each run gets one thread.
 #' @field extra_regulons Optional curated regulons: a data frame or a
 #'                    .csv/.tsv path with columns source (or tf), target and
 #'                    optionally weight (its sign is the mode of regulation),
@@ -78,6 +76,18 @@ library(Seurat)
 #'                    memory depends on the chunk, not on the dataset (a chunk
 #'                    has at least 2 cells, as viper() needs). NULL: one chunk
 #'                    per worker.
+#' @field utils A [Utils] object used to validate arguments.
+#' @examples
+#' \dontrun{
+#' # Needs an ARACNe3 executable; `metacells` comes from MetacellGenerator and
+#' # `integrated` is the clustered Seurat object.
+#' runner <- Runner$new(metacells, "out", "/path/to/ARACNe3_app_release",
+#'                      "out/aracne_results", regulator_files(), integrated,
+#'                      "out/viper_results", threads = 4)
+#' runner$run_aracne()
+#' nes <- runner$run_viper()
+#' }
+#' @export
 Runner <- R6Class( # nolint
   "Runner",
   public = list(
@@ -101,6 +111,7 @@ Runner <- R6Class( # nolint
     num_subnets = NULL,
     utils = NULL,
 
+    #' @description
     #' Initialize the Runner Class
     #'
     #' @param metacell_mat       Named list of metacell matrices.
@@ -174,6 +185,7 @@ Runner <- R6Class( # nolint
       self$extra_regulons_mode <- match.arg(extra_regulons_mode)
     },
 
+    #' @description
     #' Run ARACNe3
     #'
     #' Writes each network group's metacell matrix as ARACNe3 input and runs
@@ -221,6 +233,7 @@ Runner <- R6Class( # nolint
       invisible(self$aracne_files)
     },
 
+    #' @description
     #' Run VIPER Analysis
     #'
     #' Builds regulons from this run's ARACNe3 networks and infers protein
@@ -272,13 +285,13 @@ Runner <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    #' Convert a TF-Target Table to a VIPER Regulon
-    #'
-    #' @param tab   Data frame or .csv/.tsv path: source (or tf), target,
-    #'              optional weight (sign = mode of regulation).
-    #' @param genes Genes in the signature; other targets are dropped.
-    #'
-    #' @return A `regulon` object (likelihood 1 for every target).
+    # Convert a TF-Target Table to a VIPER Regulon
+    #
+    # @param tab   Data frame or .csv/.tsv path: source (or tf), target,
+    #              optional weight (sign = mode of regulation).
+    # @param genes Genes in the signature; other targets are dropped.
+    #
+    # @return A `regulon` object (likelihood 1 for every target).
     table_to_regulon = function(tab, genes) {
       if (is.character(tab)) {
         tab <- if (grepl("\\.(tsv|txt)$", tab)) read.delim(tab) else read.csv(tab)
@@ -313,10 +326,10 @@ Runner <- R6Class( # nolint
       reg
     },
 
-    #' Write a Matrix in ARACNe3 Input Format
-    #'
-    #' @param expression_matrix Genes x samples, with row and column names.
-    #' @param output_file       Destination path.
+    # Write a Matrix in ARACNe3 Input Format
+    #
+    # @param expression_matrix Genes x samples, with row and column names.
+    # @param output_file       Destination path.
     save_matrix_for_aracne = function(expression_matrix, output_file) {
       if (is.null(colnames(expression_matrix)) ||
             is.null(rownames(expression_matrix))) {
@@ -334,12 +347,12 @@ Runner <- R6Class( # nolint
       )
     },
 
-    #' Execute ARACNe3
-    #'
-    #' @param exp_file        ARACNe3 input matrix.
-    #' @param regulators_file Regulator list for this run.
-    #' @param output_dir      Output directory.
-    #' @param run_id          ARACNe3 run identifier (names the network file).
+    # Execute ARACNe3
+    #
+    # @param exp_file        ARACNe3 input matrix.
+    # @param regulators_file Regulator list for this run.
+    # @param output_dir      Output directory.
+    # @param run_id          ARACNe3 run identifier (names the network file).
     execute_aracne = function(exp_file, regulators_file, output_dir, run_id,
                               threads = self$threads, attempts = 3) {
       exp_file <- normalizePath(exp_file)
@@ -393,14 +406,14 @@ Runner <- R6Class( # nolint
       }
     },
 
-    #' Build the VIPER Gene Expression Signature
-    #'
-    #' @param seurat_obj A Seurat object with an SCT assay and, for multiple
-    #'                   samples, an `id` column.
-    #'
-    #' @return           Dense matrix, genes x cells: SCT log-corrected counts
-    #'                   z-scored per gene within each sample. Genes that don't
-    #'                   vary within a sample get 0 for that sample.
+    # Build the VIPER Gene Expression Signature
+    #
+    # @param seurat_obj A Seurat object with an SCT assay and, for multiple
+    #                   samples, an `id` column.
+    #
+    # @return           Dense matrix, genes x cells: SCT log-corrected counts
+    #                   z-scored per gene within each sample. Genes that don't
+    #                   vary within a sample get 0 for that sample.
     build_signature = function(seurat_obj) {
       dat <- LayerData(seurat_obj, assay = "SCT", layer = "data")
       dat <- dat[Matrix::rowSums(dat) > 0, , drop = FALSE]
@@ -430,19 +443,19 @@ Runner <- R6Class( # nolint
       return(sig)
     },
 
-    #' Process ARACNe Output Files to Generate Regulon Objects
-    #'
-    #' @param aracne_output_base_dir Where this Runner's networks are, if
-    #'                               `run_aracne()` was not called in this
-    #'                               session (only the networks of this
-    #'                               Runner's matrices and regulator sets are
-    #'                               read, never leftovers of other runs).
-    #' @param exp_mat                The VIPER signature (genes x cells),
-    #'                               used for the mode of regulation only
-    #'                               when a network's metacells are absent.
-    #' @param output_base_path       Where the regulon objects are saved.
-    #'
-    #' @return                       A list of regulon objects.
+    # Process ARACNe Output Files to Generate Regulon Objects
+    #
+    # @param aracne_output_base_dir Where this Runner's networks are, if
+    #                               `run_aracne()` was not called in this
+    #                               session (only the networks of this
+    #                               Runner's matrices and regulator sets are
+    #                               read, never leftovers of other runs).
+    # @param exp_mat                The VIPER signature (genes x cells),
+    #                               used for the mode of regulation only
+    #                               when a network's metacells are absent.
+    # @param output_base_path       Where the regulon objects are saved.
+    #
+    # @return                       A list of regulon objects.
     generate_regulon_objects = function(aracne_output_base_dir, exp_mat,
                                         output_base_path) {
       aracne_output_files <- self$aracne_files
@@ -506,25 +519,25 @@ Runner <- R6Class( # nolint
       return(regulon_list)
     },
 
-    #' The Networks `run_aracne()` Writes for This Runner
-    #'
-    #' @param base_dir ARACNe3 output directory.
-    #'
-    #' @return         Paths of the consolidated networks, one per metacell
-    #'                 matrix and regulator set (named by run).
+    # The Networks `run_aracne()` Writes for This Runner
+    #
+    # @param base_dir ARACNe3 output directory.
+    #
+    # @return         Paths of the consolidated networks, one per metacell
+    #                 matrix and regulator set (named by run).
     expected_network_files = function(base_dir = self$aracne_output_path) {
       runs <- private$run_table()$run_id
       setNames(file.path(base_dir, runs,
                          paste0("consolidated-net_", runs, ".tsv")), runs)
     },
 
-    #' File-Safe Form of a Name (letters, digits, `.`, `_`, `+`, `-`)
+    # File-Safe Form of a Name (letters, digits, `.`, `_`, `+`, `-`)
     safe_id = function(x) gsub("[^A-Za-z0-9._+-]", "_", x),
 
-    #' One Row per ARACNe3 Run: Regulator Set, Metacell Matrix, Run Id
-    #'
-    #' The run id `<regulator set>_clust-<matrix>` names the run's folder and
-    #' network file; names are made file-safe, and must stay distinct.
+    # One Row per ARACNe3 Run: Regulator Set, Metacell Matrix, Run Id
+    #
+    # The run id `<regulator set>_clust-<matrix>` names the run's folder and
+    # network file; names are made file-safe, and must stay distinct.
     run_table = function() {
       regs <- names(self$regulator_files)
       cls <- names(self$metacell_mat)
@@ -541,10 +554,10 @@ Runner <- R6Class( # nolint
       tab
     },
 
-    #' Stop if a Forked Worker Died
-    #'
-    #' `mclapply()` returns NULL (with only a warning) for a worker that was
-    #' killed, e.g. out of memory; that must not pass as a missing result.
+    # Stop if a Forked Worker Died
+    #
+    # `mclapply()` returns NULL (with only a warning) for a worker that was
+    # killed, e.g. out of memory; that must not pass as a missing result.
     check_workers = function(results, what) {
       failed <- vapply(results, inherits, logical(1), "try-error")
       if (any(failed)) stop(as.character(results[[which(failed)[1]]]))
@@ -554,7 +567,7 @@ Runner <- R6Class( # nolint
       }
     },
 
-    #' Check the Metacell Matrices Passed to the Runner
+    # Check the Metacell Matrices Passed to the Runner
     check_metacell_mats = function(metacell_mats) {
       usage <- paste("`metacell_mat` must be the named list returned by",
                      "MetacellGenerator$generate_metacell_matrices() or",
@@ -582,7 +595,7 @@ Runner <- R6Class( # nolint
       }
     },
 
-    #' Check the Regulator Files
+    # Check the Regulator Files
     check_regulator_files = function(regulator_files) {
       reg_names <- names(regulator_files)
       if (length(regulator_files) == 0 || is.null(reg_names) ||
@@ -595,16 +608,16 @@ Runner <- R6Class( # nolint
       }
     },
 
-    #' Load and Process ARACNe Output File
-    #'
-    #' This helper function loads an ARACNe output file, processes its content,
-    #' and prepares it for VIPER analysis.
-    #'
-    #' @param aracne_file The path to the ARACNe output file.
-    #'
-    #' @return            A data frame containing the processed ARACNe data with
-    #'                    columns "regulator", "target", and "mi"
-    #'                    (mutual information).
+    # Load and Process ARACNe Output File
+    #
+    # This helper function loads an ARACNe output file, processes its content,
+    # and prepares it for VIPER analysis.
+    #
+    # @param aracne_file The path to the ARACNe output file.
+    #
+    # @return            A data frame containing the processed ARACNe data with
+    #                    columns "regulator", "target", and "mi"
+    #                    (mutual information).
     prep_aracne_output_for_viper = function(aracne_file) {
       cat("Loading ARACNe output file:", aracne_file, "\n")
 
@@ -631,21 +644,21 @@ Runner <- R6Class( # nolint
       return(aracne_data)
     },
 
-    #' Generate Regulon Object from ARACNe Output
-    #'
-    #' This helper function generates a regulon object from ARACNe output data
-    #' and an expression matrix. The regulon object is then saved to the
-    #' specified output directory.
-    #'
-    #' @param aracne_data      A data frame containing ARACNe output data.
-    #' @param exp_mat          An expression matrix associated with the ARACNe
-    #'                         network.
-    #' @param output_base_path The base directory where the regulon objects
-    #'                         will be saved.
-    #' @param file_prefix      The prefix for the saved regulon files.
-    #'
-    #' @return                 A pruned regulon object suitable for VIPER
-    #'                         analysis.
+    # Generate Regulon Object from ARACNe Output
+    #
+    # This helper function generates a regulon object from ARACNe output data
+    # and an expression matrix. The regulon object is then saved to the
+    # specified output directory.
+    #
+    # @param aracne_data      A data frame containing ARACNe output data.
+    # @param exp_mat          An expression matrix associated with the ARACNe
+    #                         network.
+    # @param output_base_path The base directory where the regulon objects
+    #                         will be saved.
+    # @param file_prefix      The prefix for the saved regulon files.
+    #
+    # @return                 A pruned regulon object suitable for VIPER
+    #                         analysis.
     generate_regulon = function(aracne_data, exp_mat, output_base_path,
                                 file_prefix) {
       # Process ARACNe results for VIPER analysis
@@ -659,17 +672,17 @@ Runner <- R6Class( # nolint
       return(pruned_regulon)
     },
 
-    #' Run VIPER on a List of Regulon Objects
-    #'
-    #' This function runs VIPER analysis on a list of regulon objects using an
-    #' expression matrix. It processes each regulon object and returns the
-    #' VIPER scores.
-    #'
-    #' @param exp_mat      An expression matrix used for VIPER analysis.
-    #' @param regulon_list A list of regulon objects generated from ARACNe
-    #'                     output.
-    #'
-    #' @return             A list of VIPER results for each regulon object.
+    # Run VIPER on a List of Regulon Objects
+    #
+    # This function runs VIPER analysis on a list of regulon objects using an
+    # expression matrix. It processes each regulon object and returns the
+    # VIPER scores.
+    #
+    # @param exp_mat      An expression matrix used for VIPER analysis.
+    # @param regulon_list A list of regulon objects generated from ARACNe
+    #                     output.
+    #
+    # @return             A list of VIPER results for each regulon object.
     run_viper_helper = function(exp_mat, regulon_list) {
       viper_results <- private$execute_viper(exp_mat, regulon_list)
 
@@ -681,20 +694,18 @@ Runner <- R6Class( # nolint
       return(viper_results)
     },
 
-    #' Process ARACNe Results for VIPER Analysis
-    #'
-    #' Converts ARACNe output into a regulon object suitable for VIPER analysis,
-    #' including an optional pruning step to refine the regulon.
-    #'
-    #' @param a_file   Path to the ARACNe final network file in TSV format.
-    #' @param exp_mat  Expression matrix used to generate the ARACNe network
-    #'                 (genes x samples).
-    #' @param out_dir  Directory where the processed regulon objects will be
-    #'                 saved.
-    #' @param out_name Prefix for the saved regulon files.
+    # Process ARACNe Results for VIPER Analysis
+    #
+    # Converts ARACNe output into a regulon object suitable for VIPER analysis,
+    # including an optional pruning step to refine the regulon.
+    #
+    # @param a_file   Path to the ARACNe final network file in TSV format.
+    # @param exp_mat  Expression matrix used to generate the ARACNe network
+    #                 (genes x samples).
+    # @param out_dir  Directory where the processed regulon objects will be
+    #                 saved.
+    # @param out_name Prefix for the saved regulon files.
     reg_process = function(a_file, exp_mat, out_dir, out_name = "") {
-      require(viper)
-
       # Convert ARACNe output to regulon object
       processed_reg <- private$convert_to_regulon(a_file, exp_mat)
 
@@ -710,12 +721,12 @@ Runner <- R6Class( # nolint
                            paste0(out_name, "_pruned.rds"))
     },
 
-    #' Convert ARACNe Output to Regulon Object
-    #'
-    #' @param a_file  Path to the ARACNe network file.
-    #' @param exp_mat Expression matrix associated with the ARACNe network.
-    #'
-    #' @return        A regulon object suitable for VIPER analysis.
+    # Convert ARACNe Output to Regulon Object
+    #
+    # @param a_file  Path to the ARACNe network file.
+    # @param exp_mat Expression matrix associated with the ARACNe network.
+    #
+    # @return        A regulon object suitable for VIPER analysis.
     convert_to_regulon = function(aracne_data, exp_mat) {
       if (is.null(aracne_data) || nrow(aracne_data) == 0) {
         stop("ARACNe data is empty or not available.")
@@ -747,44 +758,44 @@ Runner <- R6Class( # nolint
       return(regulon_object)
     },
 
-    #' Save Regulon Object to File
-    #'
-    #' @param regulon   The regulon object to be saved.
-    #' @param out_dir   The directory for saving the regulon file.
-    #' @param file_name The name of the file to save the regulon object in.
+    # Save Regulon Object to File
+    #
+    # @param regulon   The regulon object to be saved.
+    # @param out_dir   The directory for saving the regulon file.
+    # @param file_name The name of the file to save the regulon object in.
     save_regulon = function(regulon, out_dir, file_name) {
       saveRDS(regulon, file = file.path(out_dir, file_name))
     },
 
-    #' Prune Regulon Object
-    #'
-    #' Applies pruning to a regulon object to refine its content.
-    #'
-    #' @param regulon The regulon object to be pruned.
-    #'
-    #' @return        A pruned regulon object.
+    # Prune Regulon Object
+    #
+    # Applies pruning to a regulon object to refine its content.
+    #
+    # @param regulon The regulon object to be pruned.
+    #
+    # @return        A pruned regulon object.
     prune_regulon = function(regulon) {
       viper::pruneRegulon(regulon, 50, adaptive = TRUE, eliminate = TRUE)
     },
 
-    #' Run metaVIPER, Parallel Over Cells
-    #'
-    #' Equivalent to `viper(exp_mat, regulon_list, method = "none")` with the
-    #' default network weighting: each regulator's NES is its mean over the
-    #' networks that contain it, weighted by |NES|. Two changes make it scale.
-    #' (1) Networks are accumulated one at a time; `viper()` itself stacks
-    #' every network's NES into one regulators x cells x networks array, which
-    #' for tens of thousands of cells and dozens of networks can need hundreds
-    #' of GB. (2) With
-    #' `method = "none"` each cell's enrichment depends only on that cell, so
-    #' cells are split into chunks of at most `viper_chunk_size` cells, scored
-    #' by `viper_cores` parallel workers; the result is identical to scoring
-    #' them together, and a worker's memory no longer grows with the dataset.
-    #'
-    #' @param exp_mat      The signature from `build_signature()`.
-    #' @param regulon_list Regulons, one per ARACNe3 network.
-    #'
-    #' @return NES matrix, regulators x cells.
+    # Run metaVIPER, Parallel Over Cells
+    #
+    # Equivalent to `viper(exp_mat, regulon_list, method = "none")` with the
+    # default network weighting: each regulator's NES is its mean over the
+    # networks that contain it, weighted by |NES|. Two changes make it scale.
+    # (1) Networks are accumulated one at a time; `viper()` itself stacks
+    # every network's NES into one regulators x cells x networks array, which
+    # for tens of thousands of cells and dozens of networks can need hundreds
+    # of GB. (2) With
+    # `method = "none"` each cell's enrichment depends only on that cell, so
+    # cells are split into chunks of at most `viper_chunk_size` cells, scored
+    # by `viper_cores` parallel workers; the result is identical to scoring
+    # them together, and a worker's memory no longer grows with the dataset.
+    #
+    # @param exp_mat      The signature from `build_signature()`.
+    # @param regulon_list Regulons, one per ARACNe3 network.
+    #
+    # @return NES matrix, regulators x cells.
     execute_viper = function(exp_mat, regulon_list) {
       regs <- sort(unique(unlist(lapply(regulon_list, names))))
       parent_pid <- Sys.getpid()
@@ -845,16 +856,16 @@ Runner <- R6Class( # nolint
       do.call(cbind, parts)[, colnames(exp_mat), drop = FALSE]
     },
 
-    #' Save VIPER Results to File
-    #'
-    #' This function saves the VIPER analysis results to a specified file in
-    #' RDS format.
-    #'
-    #' @param viper_results A list of VIPER results to be saved.
-    #' @param output_path   The file path where the VIPER results will be
-    #'                      saved.
-    #'
-    #' @return              None.
+    # Save VIPER Results to File
+    #
+    # This function saves the VIPER analysis results to a specified file in
+    # RDS format.
+    #
+    # @param viper_results A list of VIPER results to be saved.
+    # @param output_path   The file path where the VIPER results will be
+    #                      saved.
+    #
+    # @return              None.
     save_viper_results = function(viper_results, output_path) {
       saveRDS(viper_results, file = output_path)
     }

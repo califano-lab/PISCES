@@ -1,7 +1,6 @@
 # Unit tests for the Runner's activity scoring on toy data (seconds to run).
-# Run from the repository root: Rscript -e 'testthat::test_dir("tests/testthat")'
+# Run with the rest of the suite: see tests/testthat.R.
 suppressMessages({library(R6); library(viper); library(Seurat); library(Matrix)})
-local({ owd <- setwd(normalizePath(testthat::test_path("..", ".."))); on.exit(setwd(owd)); source("classes/runner.r", local = globalenv()) })
 
 toy <- function(seed = 1, genes = 300, cells = 13) {
   set.seed(seed)
@@ -35,6 +34,10 @@ test_that("metaVIPER equals the |NES|-weighted mean of per-network viper()", {
 })
 
 test_that("chunking does not change the result", {
+  # scores with 3 workers; R CMD check --as-cran allows at most 2
+  # (_R_CHECK_LIMIT_CORES_, which makes parallel::mclapply() stop)
+  limit_cores <- tolower(Sys.getenv("_R_CHECK_LIMIT_CORES_", ""))
+  skip_if(nzchar(limit_cores) && limit_cores != "false", "R CMD check limits the number of cores to 2")
   d <- toy(); ref <- priv(chunk = NULL, cores = 1)$execute_viper(d$sig, d$regs)
   for (ch in c(2, 3, 5, 100)) for (cores in c(1, 3)) {
     expect_equal(priv(chunk = ch, cores = cores)$execute_viper(d$sig, d$regs), ref, tolerance = 1e-12)

@@ -1,10 +1,6 @@
-library(R6)
-library(Seurat)
-library(ggplot2)
-library(plyr)
-
 #' Plotter Class for Visualizing Clustering Results
 #'
+#' @description
 #' This class provides methods to plot silhouette scores, UMAP clusters,
 #' UMAP with refined labels, and gene heatmaps. It utilizes a Seurat object
 #' containing clustering results and allows customization of clustering labels
@@ -14,6 +10,15 @@ library(plyr)
 #' @field cluster_labels A vector of cluster labels to assign to clusters.
 #' @field plot_output_path The directory path where the plots will be saved.
 #' @field resolutions A vector of clustering resolutions to evaluate.
+#' @examples
+#' \dontrun{
+#' # `integrated` is a clustered Seurat object (see Clusterer).
+#' plotter <- Plotter$new(integrated, plot_output_path = "plots")
+#' plotter$plot_silhouette_scores(silhouette$mean_scores, silhouette$sd_scores)
+#' integrated <- plotter$plot_umap_clusters()
+#' plotter$plot_gene_heatmap(top_genes$gene, assay = "SCT")
+#' }
+#' @export
 Plotter <- R6Class( # nolint
   "Plotter",
   public = list(
@@ -22,6 +27,7 @@ Plotter <- R6Class( # nolint
     plot_output_path = NULL,
     resolutions = NULL,
 
+    #' @description
     #' Initialize the Plotter Object
     #'
     #' @param seurat_obj       A Seurat object containing clustering and UMAP
@@ -39,26 +45,30 @@ Plotter <- R6Class( # nolint
       self$resolutions <- resolutions
     },
 
+    #' @description
     #' Plot Violin Plot
     #'
-    #' This function plots a violin plot for a given feature and groups the
-    #' data by a specified metadata column. It saves the plot to the specified
-    #' output path.
+    #' Plots a violin plot of each feature, grouped by a metadata column, and
+    #' saves each one as `<feature>_violin_plot.png` in `plot_output_path`.
     #'
     #' @param features A character vector of features to plot.
     #' @param group_by A metadata column to group the data by.
     #' @param pt_size  The size of the points in the plot. Defaults to 0.
     #'
-    #' @return         None. The function saves the plot as a PNG file in the
-    #'                 specified directory.
+    #' @return         Invisibly, the paths of the PNG files, one per feature.
     plot_violin = function(features, group_by, pt_size = 0) {
-      p <-
-        VlnPlot(self$seurat_obj, features, group.by = group_by,
-                pt.size = pt_size)
-      ggsave(file.path(self$plot_output_path,
-                       paste0(features, "_violin_plot.png")), plot = p)
+      plot_paths <- file.path(self$plot_output_path,
+                              paste0(features, "_violin_plot.png"))
+      for (i in seq_along(features)) {
+        p <-
+          VlnPlot(self$seurat_obj, features[i], group.by = group_by,
+                  pt.size = pt_size)
+        ggsave(plot_paths[i], plot = p)
+      }
+      invisible(plot_paths)
     },
 
+    #' @description
     #' Plot Silhouette Scores
     #'
     #' This function plots the mean silhouette scores with error bars for
@@ -110,6 +120,7 @@ Plotter <- R6Class( # nolint
       invisible(plot_path)
     },
 
+    #' @description
     #' Plot UMAP Clusters
     #'
     #' This function plots UMAP clusters for a Seurat object, assigning
@@ -158,6 +169,7 @@ Plotter <- R6Class( # nolint
       return(self$seurat_obj)
     },
 
+    #' @description
     #' Plot UMAP with Refined Labels
     #'
     #' This function plots a UMAP visualization of the Seurat object with
@@ -173,6 +185,7 @@ Plotter <- R6Class( # nolint
              plot = p, width = 10, height = 8)
     },
 
+    #' @description
     #' Plot a heatmap of custom gene list grouped by cluster
     #'
     #' This function plots a heatmap for a subset of genes, potentially grouped
@@ -188,6 +201,11 @@ Plotter <- R6Class( # nolint
     #' @param scaled                  Whether the data is already scaled;
     #'                                applies
     #'                                row-wise z-score scaling if FALSE.
+    #' @param assay                   Assay whose `scale.data` layer is
+    #'                                plotted. Defaults to DefaultAssay.
+    #' @param max_cells               At most this many cells (columns) are
+    #'                                plotted, drawn at random with a fixed
+    #'                                seed. Defaults to 10000.
     #'
     #' @return                        Heatmap plot.
     plot_gene_heatmap = function(genes, genes_by_cluster = TRUE,
@@ -250,6 +268,7 @@ Plotter <- R6Class( # nolint
       return(heatmap_plot)
     },
 
+    #' @description
     #' Plot Cluster Frequencies by Provided Metadata
     #'
     #' @param plot_title       Title of the plot.
@@ -268,7 +287,7 @@ Plotter <- R6Class( # nolint
     #' @return                 None. The function saves a plot to the specified
     #'                         directory.
     #'
-    #' @note GENERALISED FROM TWO GROUPS TO N. This previously took the 1st and
+    #' @details GENERALISED FROM TWO GROUPS TO N. This previously took the 1st and
     #'       2nd slices of the id x cluster x group table and combined them as
     #'       "early"/"late", so a third level was silently discarded - with a
     #'       three-level grouping variable, every sample in the third group
@@ -319,13 +338,13 @@ Plotter <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    #' Filter Blueprint Labels Based on P-values and Frequency
-    #'
-    #' This function refines cell type labels based on p-values and frequency.
-    #' Labels with p-values greater than 0.1 or occurring less than 50 times
-    #' are set to NA.
+    # Filter Blueprint Labels Based on P-values and Frequency
+    #
+    # This function refines cell type labels based on p-values and frequency.
+    # Labels with p-values greater than 0.1 or occurring less than 50 times
+    # are set to NA.
 
-    #' @return A Seurat object with refined labels.
+    # @return A Seurat object with refined labels.
     filter_blueprint_labels = function() {
       md <- self$seurat_obj@meta.data
       if (!"blueprint_labels" %in% colnames(md)) {
@@ -346,16 +365,16 @@ Plotter <- R6Class( # nolint
       return(self$seurat_obj)
     },
 
-    #' Generate a color palette
-    #'
-    #' Generates a color palette based on the provided identities. Defaults to
-    #' hue_pal if no custom palette is provided.
-    #'
-    #' @param identities    Vector of unique identities for which colors are
-    #'                      needed.
-    #' @param color_palette Optional custom color palette.
-    #'
-    #' @return              A color palette vector.
+    # Generate a color palette
+    #
+    # Generates a color palette based on the provided identities. Defaults to
+    # hue_pal if no custom palette is provided.
+    #
+    # @param identities    Vector of unique identities for which colors are
+    #                      needed.
+    # @param color_palette Optional custom color palette.
+    #
+    # @return              A color palette vector.
     generate_color_palette = function(identities, color_palette = NULL) {
       if (is.null(color_palette)) {
         if (length(identities) > 0) {
@@ -369,21 +388,21 @@ Plotter <- R6Class( # nolint
       }
     },
 
-    #' Filter Genes Present in Data Matrix
-    #'
-    #' This function filters a given list of genes to include only those that
-    #' are present in the specified data matrix. It provides informative
-    #' messages about any genes that are not found in the data matrix.
-    #'
-    #' @param genes    A character vector of gene names to be included in the
-    #'                 heatmap.
-    #' @param data_mat A data matrix (e.g., expression matrix) with genes as
-    #'                 row names.
-    #'
-    #' @return         A character vector of genes that are present in the
-    #'                 data matrix.
-    #' @throws         Error if none of the specified genes are present in the
-    #'                 data matrix.
+    # Filter Genes Present in Data Matrix
+    #
+    # This function filters a given list of genes to include only those that
+    # are present in the specified data matrix. It provides informative
+    # messages about any genes that are not found in the data matrix.
+    #
+    # @param genes    A character vector of gene names to be included in the
+    #                 heatmap.
+    # @param data_mat A data matrix (e.g., expression matrix) with genes as
+    #                 row names.
+    #
+    # @return         A character vector of genes that are present in the
+    #                 data matrix.
+    # @throws         Error if none of the specified genes are present in the
+    #                 data matrix.
     filter_genes = function(genes, data_mat) {
       genes_in_data <- genes[genes %in% rownames(data_mat)]
       if (length(genes_in_data) == 0) {
@@ -397,24 +416,24 @@ Plotter <- R6Class( # nolint
       return(genes_in_data)
     },
 
-    #' Subset Data Matrix by Genes and Samples
-    #'
-    #' This function subsets the data matrix to include only the specified
-    #' genes  and a random sample of columns (samples). It ensures that the
-    #' dimensions of the subsetted data match the number of specified genes.
-    #'
-    #' @param data_mat      A data matrix (e.g., expression matrix) with genes
-    #'                      as row names and samples as column names.
-    #' @param genes_in_data A character vector of gene names that are present
-    #'                      in the data matrix and should be included in the
-    #'                      subset.
-    #'
-    #' @return              A subsetted data matrix containing only the
-    #'                      specified genes and a random sample of up to 10,000
-    #'                      columns (samples).
-    #' @throws              Error if the number of rows in the subsetted data
-    #'                      matrix does not match the number of specified
-    #'                      genes.
+    # Subset Data Matrix by Genes and Samples
+    #
+    # This function subsets the data matrix to include only the specified
+    # genes  and a random sample of columns (samples). It ensures that the
+    # dimensions of the subsetted data match the number of specified genes.
+    #
+    # @param data_mat      A data matrix (e.g., expression matrix) with genes
+    #                      as row names and samples as column names.
+    # @param genes_in_data A character vector of gene names that are present
+    #                      in the data matrix and should be included in the
+    #                      subset.
+    #
+    # @return              A subsetted data matrix containing only the
+    #                      specified genes and a random sample of up to 10,000
+    #                      columns (samples).
+    # @throws              Error if the number of rows in the subsetted data
+    #                      matrix does not match the number of specified
+    #                      genes.
     subset_data = function(data_mat, genes_in_data, max_cells = 10000,
                            seed = 1234) {
       # Seeded so the same object redraws the same figure. Unseeded, every run
@@ -434,23 +453,23 @@ Plotter <- R6Class( # nolint
       return(subset_mat)
     },
 
-    #' Prepare Cluster Data and Subset Matrix
-    #'
-    #' This function prepares the cluster data frame and orders the subset
-    #' matrix columns based on the cluster assignments. It ensures that the
-    #' subset matrix columns are ordered according to their cluster identity.
-    #'
-    #' @param clusters   A factor or vector indicating the cluster assignments
-    #'                   for each sample.
-    #' @param subset_mat A subsetted data matrix with genes as row names and
-    #'                   samples as column names.
-    #'
-    #' @return           A list containing:
-    #'                    - cluster_df: A data frame with cluster assignments
-    #'                                  for each sample, ordered by cluster
-    #'                                  identity.
-    #'                    - subset_mat: The subsetted data matrix with columns
-    #'                                  ordered by cluster identity.
+    # Prepare Cluster Data and Subset Matrix
+    #
+    # This function prepares the cluster data frame and orders the subset
+    # matrix columns based on the cluster assignments. It ensures that the
+    # subset matrix columns are ordered according to their cluster identity.
+    #
+    # @param clusters   A factor or vector indicating the cluster assignments
+    #                   for each sample.
+    # @param subset_mat A subsetted data matrix with genes as row names and
+    #                   samples as column names.
+    #
+    # @return           A list containing:
+    #                    - cluster_df: A data frame with cluster assignments
+    #                                  for each sample, ordered by cluster
+    #                                  identity.
+    #                    - subset_mat: The subsetted data matrix with columns
+    #                                  ordered by cluster identity.
     prepare_cluster_data = function(clusters, subset_mat) {
       cluster_df <- data.frame(cluster = clusters[colnames(subset_mat)])
       rownames(cluster_df) <- colnames(subset_mat)
@@ -460,39 +479,39 @@ Plotter <- R6Class( # nolint
       return(list(cluster_df = cluster_df, subset_mat = subset_mat))
     },
 
-    #' Apply Row-wise Z-score Scaling to Data Matrix
-    #'
-    #' This function applies z-score normalization across rows of a subsetted
-    #' data matrix. It scales each gene (row) in the matrix by subtracting the
-    #' mean and dividing by the standard deviation.
-    #'
-    #' @param subset_mat A subsetted data matrix with genes as row names and
-    #'                   samples as column names.
-    #'
-    #' @return           A scaled data matrix where each gene (row) has been
-    #'                   z-score normalized.
+    # Apply Row-wise Z-score Scaling to Data Matrix
+    #
+    # This function applies z-score normalization across rows of a subsetted
+    # data matrix. It scales each gene (row) in the matrix by subtracting the
+    # mean and dividing by the standard deviation.
+    #
+    # @param subset_mat A subsetted data matrix with genes as row names and
+    #                   samples as column names.
+    #
+    # @return           A scaled data matrix where each gene (row) has been
+    #                   z-score normalized.
     apply_scaling = function(subset_mat) {
       return(t(apply(subset_mat, 1, private$calculate_z_score)))
     },
 
-    #' Calculate row-wise z-score
-    #'
-    #' Applies z-score normalization across rows of a matrix.
-    #'
-    #' @param data_mat A numeric matrix.
-    #' @return         Matrix with row-wise z-scores.
+    # Calculate row-wise z-score
+    #
+    # Applies z-score normalization across rows of a matrix.
+    #
+    # @param data_mat A numeric matrix.
+    # @return         Matrix with row-wise z-scores.
     calculate_z_score = function(data_mat) {
       return((data_mat - mean(data_mat)) / sd(data_mat))
     },
 
-    #' Generate matrix breaks based on quantiles
-    #'
-    #' Determines breaks for the heatmap color scale based on quantiles,
-    #' excluding extreme values.
-    #'
-    #' @param t Numeric matrix for which to determine breaks.
-    #'
-    #' @return  Vector of breaks for the heatmap color scale.
+    # Generate matrix breaks based on quantiles
+    #
+    # Determines breaks for the heatmap color scale based on quantiles,
+    # excluding extreme values.
+    #
+    # @param t Numeric matrix for which to determine breaks.
+    #
+    # @return  Vector of breaks for the heatmap color scale.
     generate_mat_breaks = function(t) {
       quantile_breaks <- function(xs, n = 10) {
         breaks <- quantile(xs, probs = seq(0, 1, length.out = n + 1))
@@ -507,25 +526,25 @@ Plotter <- R6Class( # nolint
                                             length(upper_breaks) + 1)]
     },
 
-    #' Generate annotations for heatmap
-    #'
-    #' Creates a list containing colors for cluster annotations and an optional
-    #' data frame for row annotations if genes are grouped by cluster. The
-    #' colors are matched to clusters, and if genes are grouped by cluster,
-    #' each gene group is annotated with its corresponding cluster.
-    #'
-    #' @param df                      Data frame containing cluster information
-    #'                                for columns in the heatmap.
-    #' @param my_color_palette        Vector of colors used for cluster
-    #'                                annotations.
-    #' @param genes_by_cluster        Boolean indicating whether genes should
-    #'                                be grouped by their cluster.
-    #' @param n_top_genes_per_cluster Number of top genes per cluster to
-    #'                                include if genes are grouped by cluster.
-    #'
-    #' @return                        A list containing 'anno_colors' for
-    #'                                column annotations and 'anno_row' for row
-    #'                                annotations (if applicable).
+    # Generate annotations for heatmap
+    #
+    # Creates a list containing colors for cluster annotations and an optional
+    # data frame for row annotations if genes are grouped by cluster. The
+    # colors are matched to clusters, and if genes are grouped by cluster,
+    # each gene group is annotated with its corresponding cluster.
+    #
+    # @param df                      Data frame containing cluster information
+    #                                for columns in the heatmap.
+    # @param my_color_palette        Vector of colors used for cluster
+    #                                annotations.
+    # @param genes_by_cluster        Boolean indicating whether genes should
+    #                                be grouped by their cluster.
+    # @param n_top_genes_per_cluster Number of top genes per cluster to
+    #                                include if genes are grouped by cluster.
+    #
+    # @return                        A list containing 'anno_colors' for
+    #                                column annotations and 'anno_row' for row
+    #                                annotations (if applicable).
     generate_annotations = function(df, my_color_palette, genes_by_cluster,
                                     n_top_genes_per_cluster) {
       anno_colors <- list(cluster = my_color_palette)
@@ -541,23 +560,23 @@ Plotter <- R6Class( # nolint
       }
     },
 
-    #' Adjust Row Gaps for Heatmap Annotations
-    #'
-    #' This function calculates the row gaps for heatmap annotations based on
-    #' the number of unique clusters and the actual number of top genes per
-    #' cluster. It ensures that row gaps are correctly set for visual
-    #' separation in the heatmap.
-    #'
-    #' @param annotations A list containing heatmap annotations, including row
-    #'                    annotations.
-    #' @param cluster_df  A data frame with cluster assignments for each
-    #'                    sample, ordered by cluster identity.
-    #' @param subset_mat  A subsetted data matrix with genes as row names and
-    #'                    samples as column names.
-    #'
-    #' @return            A numeric vector of row gaps for heatmap
-    #'                    visualization. Returns NULL if no row annotations are
-    #'                    provided.
+    # Adjust Row Gaps for Heatmap Annotations
+    #
+    # This function calculates the row gaps for heatmap annotations based on
+    # the number of unique clusters and the actual number of top genes per
+    # cluster. It ensures that row gaps are correctly set for visual
+    # separation in the heatmap.
+    #
+    # @param annotations A list containing heatmap annotations, including row
+    #                    annotations.
+    # @param cluster_df  A data frame with cluster assignments for each
+    #                    sample, ordered by cluster identity.
+    # @param subset_mat  A subsetted data matrix with genes as row names and
+    #                    samples as column names.
+    #
+    # @return            A numeric vector of row gaps for heatmap
+    #                    visualization. Returns NULL if no row annotations are
+    #                    provided.
     adjust_row_gaps = function(annotations, cluster_df, subset_mat) {
       if (!is.null(annotations$anno_row)) {
         unique_clusters <- length(unique(cluster_df$cluster))
@@ -570,27 +589,27 @@ Plotter <- R6Class( # nolint
       return(row_gaps)
     },
 
-    #' Configure pheatmap Arguments
-    #'
-    #' This function configures the arguments for the `pheatmap` function to
-    #' create a heatmap. It sets various parameters including the data matrix,
-    #' clustering options, annotations, and color settings.
-    #'
-    #' @param subset_mat       A subsetted data matrix with genes as row names
-    #'                         and samples as column names.
-    #' @param cluster_df       A data frame with cluster assignments for each
-    #'                         sample, ordered by cluster identity.
-    #' @param mat_breaks       A numeric vector of breakpoints for the heatmap
-    #'                         color scale.
-    #' @param annotations      A list containing heatmap annotations, including
-    #'                         row and column annotations.
-    #' @param gaps_row         A numeric vector of row gaps for heatmap
-    #'                         visualization. Can be NULL.
-    #' @param genes_by_cluster A boolean indicating whether to adjust the font
-    #'                         size for row names based on clustering.
-    #'
-    #' @return                 A list of arguments configured for the
-    #'                         `pheatmap` function.
+    # Configure pheatmap Arguments
+    #
+    # This function configures the arguments for the `pheatmap` function to
+    # create a heatmap. It sets various parameters including the data matrix,
+    # clustering options, annotations, and color settings.
+    #
+    # @param subset_mat       A subsetted data matrix with genes as row names
+    #                         and samples as column names.
+    # @param cluster_df       A data frame with cluster assignments for each
+    #                         sample, ordered by cluster identity.
+    # @param mat_breaks       A numeric vector of breakpoints for the heatmap
+    #                         color scale.
+    # @param annotations      A list containing heatmap annotations, including
+    #                         row and column annotations.
+    # @param gaps_row         A numeric vector of row gaps for heatmap
+    #                         visualization. Can be NULL.
+    # @param genes_by_cluster A boolean indicating whether to adjust the font
+    #                         size for row names based on clustering.
+    #
+    # @return                 A list of arguments configured for the
+    #                         `pheatmap` function.
     configure_pheatmap_args = function(subset_mat, cluster_df, mat_breaks,
                                        annotations, gaps_row,
                                        genes_by_cluster) {
@@ -614,32 +633,32 @@ Plotter <- R6Class( # nolint
       return(pheatmap_args)
     },
 
-    #' Create Heatmap Using pheatmap
-    #'
-    #' This function creates a heatmap using the `pheatmap` function with the
-    #' specified arguments.
-    #'
-    #' @param pheatmap_args A list of arguments configured for the `pheatmap`
-    #'                      function.
-    #'
-    #' @return              An object created by the `pheatmap` function, which
-    #'                      contains the heatmap and associated metadata.
+    # Create Heatmap Using pheatmap
+    #
+    # This function creates a heatmap using the `pheatmap` function with the
+    # specified arguments.
+    #
+    # @param pheatmap_args A list of arguments configured for the `pheatmap`
+    #                      function.
+    #
+    # @return              An object created by the `pheatmap` function, which
+    #                      contains the heatmap and associated metadata.
     create_heatmap = function(pheatmap_args) {
       return(do.call(pheatmap, pheatmap_args))
     },
 
-    #' Save Heatmap to File
-    #'
-    #' This function saves the generated heatmap plot to a file with dynamically
-    #' calculated dimensions.
-    #'
-    #' @param heatmap_plot An object created by the `pheatmap` function, which
-    #'                     contains the heatmap and associated metadata.
-    #' @param subset_mat   A subsetted data matrix with genes as row names and
-    #'                     samples as column names.
-    #'
-    #' @return             None. The heatmap is saved to the specified file
-    #'                     path.
+    # Save Heatmap to File
+    #
+    # This function saves the generated heatmap plot to a file with dynamically
+    # calculated dimensions.
+    #
+    # @param heatmap_plot An object created by the `pheatmap` function, which
+    #                     contains the heatmap and associated metadata.
+    # @param subset_mat   A subsetted data matrix with genes as row names and
+    #                     samples as column names.
+    #
+    # @return             None. The heatmap is saved to the specified file
+    #                     path.
     save_heatmap = function(heatmap_plot, subset_mat) {
       plot_width <- max(5, min(ncol(subset_mat) / 200, 25))
       plot_height <- max(8, min(nrow(subset_mat) / 5, 50))
@@ -648,15 +667,15 @@ Plotter <- R6Class( # nolint
              height = plot_height, limitsize = FALSE)
     },
 
-    #' Filter and Subset Metadata Columns
-    #'
-    #' This function checks if the specified metadata columns are present in
-    #' the Seurat object and returns the columns as a named list.
-    #'
-    #' @param seurat_obj   A Seurat object containing metadata columns.
-    #' @param column_names A character vector of metadata column names.
-    #'
-    #' @return             A named list of metadata columns.
+    # Filter and Subset Metadata Columns
+    #
+    # This function checks if the specified metadata columns are present in
+    # the Seurat object and returns the columns as a named list.
+    #
+    # @param seurat_obj   A Seurat object containing metadata columns.
+    # @param column_names A character vector of metadata column names.
+    #
+    # @return             A named list of metadata columns.
     check_and_get_metadata_columns = function(seurat_obj, column_names) {
       missing_columns <-
         column_names[!column_names %in% colnames(seurat_obj@meta.data)]
@@ -672,17 +691,17 @@ Plotter <- R6Class( # nolint
       return(metadata_columns)
     },
 
-    #' Calculate Cluster Frequencies
-    #'
-    #' @param cluster_freq_table Table of cluster frequencies.
-    #' @param treatment_index Index of the treatment type.
-    #'
-    #' @return A clusters x ids matrix of per-id cluster proportions (each
-    #'         column sums to 1), or NULL if no id has cells in this group.
-    #' @note Every subset keeps its dimensions explicitly. A group contributed
-    #'       by a single id is normal here - a sample can be the only member
-    #'       of its group - and so is a single cluster, so neither may
-    #'       collapse the matrix to a vector.
+    # Calculate Cluster Frequencies
+    #
+    # @param cluster_freq_table Table of cluster frequencies.
+    # @param treatment_index Index of the treatment type.
+    #
+    # @return A clusters x ids matrix of per-id cluster proportions (each
+    #         column sums to 1), or NULL if no id has cells in this group.
+    # @note Every subset keeps its dimensions explicitly. A group contributed
+    #       by a single id is normal here - a sample can be the only member
+    #       of its group - and so is a single cluster, so neither may
+    #       collapse the matrix to a vector.
     calculate_cluster_frequencies = function(cluster_freq_table,
                                              treatment_index) {
       counts <- matrix(unclass(cluster_freq_table)[, , treatment_index],
@@ -696,14 +715,14 @@ Plotter <- R6Class( # nolint
       return(t(counts / rowSums(counts)))
     },
 
-    #' Build a Long Data Frame of Per-Id Cluster Frequencies Across All Groups
-    #'
-    #' @param cluster_freq_table A 3-way table of id x cluster x group.
-    #' @param group_levels       Optional ordering for the group factor.
-    #'
-    #' @return                   Data frame with columns cluster, type,
-    #'                           frequency, id. One row per id per cluster per
-    #'                           group the id contributes to.
+    # Build a Long Data Frame of Per-Id Cluster Frequencies Across All Groups
+    #
+    # @param cluster_freq_table A 3-way table of id x cluster x group.
+    # @param group_levels       Optional ordering for the group factor.
+    #
+    # @return                   Data frame with columns cluster, type,
+    #                           frequency, id. One row per id per cluster per
+    #                           group the id contributes to.
     cluster_freq_long = function(cluster_freq_table, group_levels = NULL) {
       levels_present <- dimnames(cluster_freq_table)[[3]]
       if (is.null(levels_present)) {
@@ -751,17 +770,17 @@ Plotter <- R6Class( # nolint
       return(out)
     },
 
-    #' Plot Cluster Frequencies
-    #'
-    #' @param plot_data   Data frame of cluster frequencies to be plotted.
-    #' @param plot_title  Title of the plot.
-    #' @param output_path File path to save the plot.
-    #' @param binwidth    Width of bins in the dot plot.
-    #' @param plot_type   Type of plot: "dot" for dot plot or "box" for
-    #'                    box-whisker plot.
-    #'
-    #' @return            None. The function saves a plot to the specified file
-    #'                    path.
+    # Plot Cluster Frequencies
+    #
+    # @param plot_data   Data frame of cluster frequencies to be plotted.
+    # @param plot_title  Title of the plot.
+    # @param output_path File path to save the plot.
+    # @param binwidth    Width of bins in the dot plot.
+    # @param plot_type   Type of plot: "dot" for dot plot or "box" for
+    #                    box-whisker plot.
+    #
+    # @return            None. The function saves a plot to the specified file
+    #                    path.
     plot_cluster_frequencies =
       function(plot_data, plot_title, output_path, binwidth, plot_type) {
         theme_update(plot.title = element_text(hjust = 0.5))
@@ -775,15 +794,15 @@ Plotter <- R6Class( # nolint
         }
       },
 
-    #' Plot Dot Plot
-    #'
-    #' @param plot_data   Data frame of cluster frequencies to be plotted.
-    #' @param plot_title  Title of the plot.
-    #' @param output_path File path to save the plot.
-    #' @param binwidth    Width of bins in the dot plot.
-    #'
-    #' @return            None. The function saves a dot plot to the specified
-    #'                    file path.
+    # Plot Dot Plot
+    #
+    # @param plot_data   Data frame of cluster frequencies to be plotted.
+    # @param plot_title  Title of the plot.
+    # @param output_path File path to save the plot.
+    # @param binwidth    Width of bins in the dot plot.
+    #
+    # @return            None. The function saves a dot plot to the specified
+    #                    file path.
     plot_dot_plot = function(plot_data, plot_title, output_path, binwidth) {
       p <- ggplot(plot_data, aes(x = cluster, y = frequency, fill = type)) +
         geom_dotplot(binaxis = "y", stackdir = "center",
@@ -803,14 +822,14 @@ Plotter <- R6Class( # nolint
 
       ggsave(output_path, plot = p, width = 10, height = 8)
     },
-    #' Plot Box Plot
-    #'
-    #' @param plot_data   Data frame of cluster frequencies to be plotted.
-    #' @param plot_title  Title of the plot.
-    #' @param output_path File path to save the plot.
-    #'
-    #' @return            None. The function saves a box plot to the specified
-    #'                    file path.
+    # Plot Box Plot
+    #
+    # @param plot_data   Data frame of cluster frequencies to be plotted.
+    # @param plot_title  Title of the plot.
+    # @param output_path File path to save the plot.
+    #
+    # @return            None. The function saves a box plot to the specified
+    #                    file path.
     plot_box_plot = function(plot_data, plot_title, output_path) {
       p <- ggplot(plot_data, aes(x = cluster, y = frequency, fill = type)) +
         geom_boxplot(position = position_dodge()) +

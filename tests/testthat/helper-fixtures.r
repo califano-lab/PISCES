@@ -1,23 +1,14 @@
 # Shared fixtures for the PISCES test suite.
 #
 # testthat sources every `helper-*.r` file before running the tests, so the
-# functions below are available in all test files.
+# functions below are available in all test files. The PISCES classes come
+# from the package under test, which testthat loads; Seurat and Matrix are
+# attached for the test code itself.
 
 suppressPackageStartupMessages({
   library(Seurat)
   library(R6)
-})
-
-# The classes source each other with paths relative to the repository root,
-# while testthat runs tests from tests/testthat, so load them from the root.
-pisces_root <- normalizePath(file.path("..", ".."))
-local({
-  owd <- setwd(pisces_root)
-  on.exit(setwd(owd))
-  suppressPackageStartupMessages({
-    source("classes/metacell_generator.r")
-    source("classes/runner.r")
-  })
+  library(Matrix)
 })
 
 #' Simulate a Small Clustered Seurat Object with Known Regulatory Structure

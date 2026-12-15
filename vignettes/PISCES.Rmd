@@ -1,0 +1,163 @@
+---
+title: "Protein activity inference with PISCES"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Protein activity inference with PISCES}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+PISCES infers the activity of regulatory proteins in single cells. It
+normalizes and clusters single-cell RNA-seq data with Seurat, pools similar
+cells into metacells, learns gene regulatory networks from the metacells with
+ARACNe3, and scores every regulator in every cell with VIPER (metaVIPER when
+several networks are combined). Each step is an R6 class; the workflow script
+shipped with the package runs them in order.
+
+Most chunks below are not evaluated here: they need sequencing data, an
+ARACNe3 executable, the Blueprint/ENCODE reference that `celldex` downloads,
+and minutes to hours of computing time.
+
+## Installation
+
+```{r install, eval = FALSE}
+# install.packages("remotes")
+remotes::install_github("califano-lab/PISCES")
+```
+
+Bioconductor dependencies are installed from Bioconductor (the package
+declares `biocViews`). Two optional code paths need packages that are only
+suggested: fastMNN integration needs `SeuratWrappers` (GitHub) and
+`batchelor`, and ENSEMBL-to-symbol conversion needs `AnnotationDbi` and
+`org.Hs.eg.db`. The repository also provides a conda environment with every
+package at the version PISCES was tested with (`environment.yml`, completed
+by `install_extra.R`, which then installs PISCES itself), and an
+Apptainer/Singularity definition (`PISCES.def`).
+
+Network inference needs the ARACNe3 executable, built from
+<https://github.com/califano-lab/ARACNe3>. It is not needed to score cells
+with precomputed regulons.
+
+## Regulator lists
+
+PISCES ships four lists of human regulators (HGNC symbols, one per line).
+ARACNe3 builds one network per list and network group.
+
+```{r regulators}
+library(PISCES)
+files <- regulator_files()
+names(files)
+vapply(files, function(f) length(unique(readLines(f))), integer(1))
+```
+
+## The workflow
+
+The complete, commented workflow is installed with the package; copy it,
+fill in the paths and metadata at the top, and run it with `Rscript`:
+
+```{r script, eval = FALSE}
+file.copy(system.file("scripts", "main_workflow.R", package = "PISCES"),
+          "my_workflow.R")
+```
+
+The steps it runs are summarized below.
+
+### Load, preprocess and integrate
+
+Each sample is either a 10x Genomics feature-barcode matrix in
+`<base_data_path>/<id>/<patient_data_path>` or an `.rds` count matrix at
+`<base_data_path>/<id>.rds`. Every sample needs an `id`; other metadata
+fields (here `type`) are copied to all of its cells.
+
+```{r load, eval = FALSE}
+patients <- list(list(id = "P1", type = "Early"),
+                 list(id = "P2", type = "Late"))
+loader <- Loader$new(patients, base_data_path, patient_data_path)
+samples <- loader$load_data()
+
+preprocessor <- Preprocessor$new(samples)
+samples <- preprocessor$preprocess_data()
+
+integrator <- Integrator$new(samples)
+integrated <- integrator$integrate_data()
+```
+
+### Cluster
+
+The clustering resolution is chosen by mean silhouette score.
+
+```{r cluster, eval = FALSE}
+clusterer <- Clusterer$new(integrated)
+clusterer$run_clustering()
+silhouette <- clusterer$calc_silhouette_scores()
+integrated <- clusterer$set_best_clusters(silhouette$best_resolution)
+```
+
+### Metacells, networks and protein activity
+
+By default one network is learned per broad lineage (from the SingleR
+labels) plus one from all cells.
+
+```{r networks, eval = FALSE}
+generator <- MetacellGenerator$new(integrated, base_output_path)
+metacells <- generator$generate_network_groups(mode = "lineage_all",
+                                               sub_size = 1000,
+                                               max_overlap = 1)
+
+runner <- Runner$new(metacells, base_output_path, aracne_binary_path,
+                     aracne_output_path, regulator_files(), integrated,
+                     viper_output_path, threads = 4, seed = 42,
+                     aracne_args = "-x 10", aracne_jobs = 1)
+runner$run_aracne()
+nes <- runner$run_viper()
+```
+
+`run_viper()` returns a regulators x cells matrix of normalized enrichment
+scores and saves it as `viper_results.rds`. The workflow script then adds it
+to the Seurat object as a `VIPER` assay and clusters the cells again on
+protein activity.
+
+To score a dataset with networks learned earlier (for example, a dataset too
+small to learn networks from), pass the pruned regulons instead and skip
+`run_aracne()`:
+
+```{r library, eval = FALSE}
+runner <- Runner$new(list(), base_output_path, aracne_binary_path,
+                     aracne_output_path, regulator_files(), integrated,
+                     viper_output_path,
+                     regulon_library = Sys.glob("regulons/*_pruned.rds"))
+nes <- runner$run_viper()
+```
+
+## A small example
+
+Metacells can be built from any Seurat object with an `SCT` assay holding
+counts, the raw UMI depth of each cell (`nCount_RNA`) and a grouping column.
+With the default settings, each metacell pools enough cells to reach 10,000
+UMIs on average, and at least six.
+
+```{r metacells}
+set.seed(1)
+counts <- matrix(rpois(400 * 300, 5), nrow = 400,
+                 dimnames = list(paste0("gene", 1:400), paste0("cell", 1:300)))
+obj <- Seurat::CreateSeuratObject(counts)
+obj[["SCT"]] <- Seurat::CreateAssayObject(counts = counts)
+obj$seurat_clusters <- rep(c("0", "1"), each = 150)
+
+generator <- MetacellGenerator$new(obj, file.path(tempdir(), "metacells"))
+mats <- generator$generate_metacell_matrices(min_metacells = 10)
+generator$summary[, c("group", "cells", "cells_per_metacell", "metacells")]
+```
+
+## Reproducibility
+
+Clustering, metacell sampling and ARACNe3 are seeded (`seed` arguments of
+`Clusterer`, `MetacellGenerator` and `Runner`). ARACNe3 run with more than
+one thread is not bit-reproducible for a given seed. When networks must be
+reproduced exactly, set `aracne_jobs` equal to `threads`, and no larger than
+the number of ARACNe3 runs (network groups x regulator lists), so that each
+run gets one thread.

@@ -78,6 +78,8 @@
 
 For any additional questions or contributions, please refer to the repository’s [README.md](./README.md) or open an issue/pull request on GitHub.
 
+All classes below are exported by the PISCES package: load them with `library(PISCES)`. The bundled regulator lists are returned by `regulator_files()`, and the workflow script is installed as `system.file("scripts", "main_workflow.R", package = "PISCES")`.
+
 # `Utils` Class
 
 The **`Utils`** class provides a set of utility methods that perform various common tasks within the analysis pipeline. Most of these tasks revolve around directory setup, path checking, and data manipulation (like generating distance matrices). 
@@ -86,7 +88,7 @@ The **`Utils`** class provides a set of utility methods that perform various com
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*
 - **Created**: *January, 2025*
 - **Dependencies**: `R6`, `stats`, `utils`
 
@@ -315,7 +317,7 @@ The **`Converter`** class enables users to transform non-Read10X single-cell RNA
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*
 - **Created**: *January, 2025* 
 - **Dependencies**: `R6`, `AnnotationDbi`, `org.Hs.eg.db`, `tools`  
 
@@ -394,7 +396,7 @@ The **`Loader`** class is responsible for loading patient data from one or more 
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`  
 
@@ -531,7 +533,7 @@ The **`Preprocessor`** class handles a series of common data-cleaning and normal
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `SingleR`, `celldex`
 
@@ -627,7 +629,7 @@ _None._ (Uses the fields set in `initialize()`.)
 2. **Calculates** mitochondrial gene percentages (`percent.mt`, genes starting with `MT-`).  
 3. **Filters** cells (if `do_filter`): keeps cells with `percent.mt < mt_threshold` and `min_rna < nCount_RNA < max_rna`.  
 4. **Drops** samples left empty and **pools** samples with at most `min_sample_cells` cells (see `min_sample_cells`), so the returned list can be shorter than the input.  
-5. **Normalizes** each object with `SCTransform()` (residuals for all genes, `return.only.var.genes = FALSE`), regressing out `nCount_RNA` and `percent.mt`. Seurat uses `glmGamPoi` for this when it is installed.  
+5. **Normalizes** each object with `SCTransform()` (residuals for all genes, `return.only.var.genes = FALSE`), regressing out `nCount_RNA` and `percent.mt`. SCTransform fits its model with `glmGamPoi`, which PISCES installs as a dependency.  
 6. **Annotates** each cell with SingleR (on the SCT counts) against the Blueprint/ENCODE main labels: `blueprint_labels` holds the predicted label and `blueprint_pruned_labels` SingleR's pruned label (`NA` where the assignment is low-confidence).  
 7. Returns the updated list of Seurat objects, each now containing additional metadata.
 
@@ -682,7 +684,7 @@ The **`Integrator`** class handles the important task of combining multiple Seur
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `SeuratWrappers`, `batchelor`
 
@@ -819,7 +821,7 @@ The **`Clusterer`** class facilitates clustering operations on integrated Seurat
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `dplyr`, `cluster`, `pheatmap`, `Hmisc`, `plyr`, `ggplot2`, `scales`
 
@@ -982,7 +984,7 @@ top_genes_df <- clusterer$find_top_genes(
 
 **Arguments**  
 - `assay_name`  
-  A **character** string specifying which assay to use (e.g., `"SCT"`, `"RNA"`). Defaults to `NULL`, which uses the object's `DefaultAssay` (after Seurat integration, `"integrated"`); pass `"SCT"` explicitly for gene-expression markers, as `main_workflow.r` does.
+  A **character** string specifying which assay to use (e.g., `"SCT"`, `"RNA"`). Defaults to `NULL`, which uses the object's `DefaultAssay` (after Seurat integration, `"integrated"`); pass `"SCT"` explicitly for gene-expression markers, as `main_workflow.R` does.
 - `n_top_genes`  
   A **numeric** specifying how many top genes to return for each cluster. Defaults to `5`.
 - `logfc_threshold`  
@@ -1008,7 +1010,7 @@ A **data frame** with columns:
 ### 6. `find_top_regulators()`
 
 **Description**  
-Finds the top regulators of each cluster when the Clusterer holds VIPER activity (NES) as its default assay, as in Step 7 of `main_workflow.r`. It is the activity counterpart of `find_top_genes()`.
+Finds the top regulators of each cluster when the Clusterer holds VIPER activity (NES) as its default assay, as in Step 7 of `main_workflow.R`. It is the activity counterpart of `find_top_genes()`.
 
 **Usage**  
 ```r
@@ -1040,7 +1042,7 @@ all <- markers$all
 **Value / Return**  
 A **list** with:
 - `top`: the selected regulators (columns of `FindAllMarkers()`, including `cluster`, `gene` and `avg_diff`, plus `class` when `regulator_classes` is given).
-- `all`: the full marker table (`main_workflow.r` writes it to `viper_cluster_markers.csv`).
+- `all`: the full marker table (`main_workflow.R` writes it to `viper_cluster_markers.csv`).
 
 **Side Effects**  
 - Prints the number of regulators tested and kept.
@@ -1101,7 +1103,7 @@ The **`Plotter`** class centralizes various plotting routines for visualizing cl
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `ggplot2`, `plyr`, `pheatmap`
 
@@ -1152,7 +1154,7 @@ _None._ No plots are created until you call the methods below.
 ### 2. `plot_violin()`
 
 **Description**  
-Creates a **violin plot** of one or more features across a grouping variable. Saves the result to **`plot_output_path`**.
+Creates a **violin plot** of each feature across a grouping variable, and saves one PNG per feature, `<feature>_violin_plot.png`, to **`plot_output_path`**. Returns the file paths invisibly.
 
 **Usage**  
 ```r
@@ -1173,13 +1175,13 @@ plotter$plot_violin(
 
 **Details**  
 - Internally uses **`VlnPlot`** from Seurat.
-- Automatically saves a PNG file named `"<feature>_violin_plot.png"` in the `plot_output_path`.
+- Saves one PNG file per feature, named `"<feature>_violin_plot.png"`, in the `plot_output_path`.
 
 **Value / Return**  
-_None._ Plot is saved to disk. In R, this is an invisible side effect.
+Invisibly, the paths of the PNG files, one per feature.
 
 **Side Effects**  
-- A PNG file is written to **`plot_output_path`**.
+- One PNG file per feature is written to **`plot_output_path`**.
 
 ---
 
@@ -1298,7 +1300,7 @@ plotter$plot_gene_heatmap(
 - `scaled`  
   A **logical** indicating if data is already scaled. If `FALSE`, row-wise z-score scaling is applied within the function.
 - `assay`  
-  A **character** assay whose `scale.data` layer is plotted. Defaults to `NULL`, which uses the object's `DefaultAssay`; `main_workflow.r` passes `"SCT"` for gene expression, and the VIPER assay is the default after Step 7.
+  A **character** assay whose `scale.data` layer is plotted. Defaults to `NULL`, which uses the object's `DefaultAssay`; `main_workflow.R` passes `"SCT"` for gene expression, and the VIPER assay is the default after Step 7.
 - `max_cells`  
   A **numeric**: at most this many cells (columns) are drawn, sampled at random with a fixed seed so the same object gives the same figure. Defaults to `10000`.
 
@@ -1410,7 +1412,7 @@ The **`MetacellGenerator`** class builds the **metacell matrices** that ARACNe3 
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `Matrix`  
 - **Utilities**: Uses **`Utils`** to validate arguments.
@@ -1530,7 +1532,7 @@ The **`Runner`** class runs **ARACNe3** on the metacell matrices, converts the n
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `viper`
 
@@ -1566,7 +1568,7 @@ runner <- Runner$new(
 - `seed`: ARACNe3's seed only (a whole number from 0 to 2^31 - 1); it does not seed VIPER or R. A run retried after an ARACNe3 abort uses `seed + attempt - 1`. Defaults to `42`.  
 - `aracne_args`: extra ARACNe3 arguments (default `"-x 10"`: 10 subnetworks).  
 - `num_subnets`: optional number of subnetworks (`-x`); replaces any `-x` in `aracne_args`.  
-- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`. ARACNe3 with more than one thread is not bit-reproducible for a given seed; set `aracne_jobs = threads` (one thread per run) when networks must be reproduced exactly. Defaults to `1`.  
+- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`. ARACNe3 with more than one thread is not bit-reproducible for a given seed; when networks must be reproduced exactly, set `aracne_jobs = threads`, no larger than the number of runs, so that each run gets one thread. Defaults to `1`.  
 - `viper_cores`, `viper_chunk_size`: parallel VIPER workers (default `min(threads, 8)`) and the maximum number of cells per task (default 2,000; `NULL`: one chunk per worker). Each worker uses one BLAS thread when `RhpcBLASctl` is installed.  
 - `regulon_library`: precomputed pruned regulon `.rds` files to score with instead of new networks.  
 - `extra_regulons`, `extra_regulons_mode`: optional curated regulons (e.g. CollecTRI): a data frame or `.csv`/`.tsv` path with columns `source` (or `tf`), `target` and optionally `weight` (its sign is the mode of regulation). `"separate"` (default) scores them on their own into `viper_results_curated.rds`; `"merge"` adds them to metaVIPER as one more network.
@@ -1607,10 +1609,7 @@ runner <- Runner$new(
   base_output_path = "/path/to/output",
   aracne_binary_path = "/path/to/ARACNe3_app_release",
   aracne_output_path = "/path/to/output/aracne_results",
-  regulator_files = list(tfs = "regulators/human_hugo/tfs-hugo.txt",
-                         cotfs = "regulators/human_hugo/cotfs-hugo.txt",
-                         sig = "regulators/human_hugo/sig-hugo.txt",
-                         surface = "regulators/human_hugo/surface-hugo.txt"),
+  regulator_files = regulator_files(),
   seurat_obj = integrated_seurat,
   viper_output_path = "/path/to/output/viper_results",
   threads = 16, seed = 42, aracne_jobs = 4
@@ -1623,15 +1622,15 @@ nes <- runner$run_viper()   # also saved as viper_results.rds
 
 # `TableGenerator` Class
 
-The **`TableGenerator`** class creates various summary tables derived from a **Seurat** object’s metadata. It currently supports generating a **cell count summary**, comparing the number of cells before and after quality control.
+The **`TableGenerator`** class creates summary tables from a **Seurat** object’s metadata. It currently generates a **cell count summary**: the number of cells per sample before and after the Preprocessor's cell filter.
 
 ## Overview
 
-- **Author**: *Luka Jovanović / Obradović Lab / Columbia University*  
+- **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`  
 
-This class is useful when you want a quick tabular overview of how many cells passed certain QC criteria (e.g., minimum features, maximum counts) per patient. The tables are then saved in **CSV** format to `base_output_path`.
+This class is useful when you want a quick tabular overview of how many cells per sample pass the QC filter. The tables are saved in **CSV** format to `base_output_path`.
 
 ---
 
@@ -1670,39 +1669,33 @@ _None._ Initialization is strictly for storing references.
 ### 2. `generate_cell_count_summary()`
 
 **Description**  
-Builds a **cell count summary table** for each patient (`id` in the Seurat metadata). It calculates:  
-1. **PreQC**: Number of cells before QC filtering.  
-2. **PostQC**: Number of cells that pass two specific thresholds:  
-   - `nFeature_RNA > 200`  
-   - `nCount_RNA < 2500`  
+Builds a **cell count summary table** for each sample (`id` in the Seurat metadata). Call it on the cells **before** preprocessing. It calculates:  
+1. **PreQC**: the number of cells in the object.  
+2. **PostQC**: the number of cells that pass the same cell filter as `Preprocessor`:  
+   - mitochondrial percentage (genes starting with `MT-`) below `mt_threshold`  
+   - `nCount_RNA` above `min_rna` and below `max_rna`  
 
 The resulting table is written to a CSV file named **`cell_counts_summary.csv`** in `base_output_path`.
 
 **Usage**  
 ```r
-summary_df <- table_generator$generate_cell_count_summary()
+summary_df <- table_generator$generate_cell_count_summary(
+  mt_threshold = 25,
+  min_rna = 1000,
+  max_rna = 15000
+)
 ```
 
 **Arguments**  
-_None._ (Uses the Seurat object and output path set in `initialize()`.)
-
-**Details**  
-1. Gathers all **unique** patient IDs from `seurat_obj@meta.data$id`.  
-2. Subsets the Seurat object for each patient, counting the columns (cells) pre-QC.  
-3. Applies two conditions on `nFeature_RNA` and `nCount_RNA` to determine post-QC.  
-4. Assembles a data frame with columns:  
-   - `Patient`  
-   - `PreQC`  
-   - `PostQC`  
-5. Writes the data frame to `cell_counts_summary.csv` in `base_output_path`.  
-6. Returns the data frame to R.
+- `mt_threshold`, `min_rna`, `max_rna`  
+  The thresholds given to `Preprocessor$new()`. The defaults (25, 1000 and 15000) are the `Preprocessor` defaults.
 
 **Value / Return**  
-A **data frame** with one row per `Patient`, containing columns: `Patient`, `PreQC`, and `PostQC`.
+A **data frame** with one row per sample, in order of first appearance, containing columns: `Patient` (the sample `id`), `PreQC`, and `PostQC`.
 
 **Side Effects**  
-- If the `id` column is missing from the Seurat metadata, this method may fail or produce unexpected results.  
-- A CSV file, `cell_counts_summary.csv`, is created in the specified output path.
+- Stops with an error if the Seurat metadata has no `id` column, or if any cell's `id` is missing.  
+- A CSV file, `cell_counts_summary.csv`, is created in `base_output_path`.
 
 ---
 
@@ -1713,7 +1706,7 @@ A **data frame** with one row per `Patient`, containing columns: `Patient`, `Pre
 # Example: Generating a Cell Count Summary
 # ---------------------------------------------------------------
 
-# 1. Suppose you have a Seurat object with multiple patients
+# 1. Suppose you have a Seurat object with several samples, before preprocessing
 head(my_seurat@meta.data)
 
 # 2. Instantiate the TableGenerator
@@ -1722,14 +1715,16 @@ table_generator <- TableGenerator$new(
   base_output_path = "/path/to/output"
 )
 
-# 3. Create the cell count summary
-summary_df <- table_generator$generate_cell_count_summary()
+# 3. Create the cell count summary, with the thresholds given to Preprocessor$new()
+summary_df <- table_generator$generate_cell_count_summary(
+  mt_threshold = 25, min_rna = 1000, max_rna = 15000
+)
 
 # 4. Check the resulting data frame
 print(summary_df)
 
 # 5. A 'cell_counts_summary.csv' file is now saved in /path/to/output
-#    with patient-wise cell counts before/after QC.
+#    with per-sample cell counts before/after the cell filter.
 rm(table_generator)
 ```
 [Back to Table of Contents](#table-of-contents)

@@ -1,7 +1,6 @@
-library(R6)
-
 #' Loader Class for Loading Patient Data into Seurat Objects
 #'
+#' @description
 #' This R6 class provides methods to load patient data from specified
 #' directories, create Seurat objects, and add metadata to the Seurat objects.
 #'
@@ -12,6 +11,19 @@ library(R6)
 #' @field min_cells Genes must be detected in at least this many cells WITHIN
 #'        a patient to be kept.
 #' @field min_features Cells must express at least this many genes to be kept.
+#' @examples
+#' # One sample stored as <base_data_path>/<id>.rds (a genes x cells matrix)
+#' base <- file.path(tempdir(), "pisces_loader_example")
+#' dir.create(base, showWarnings = FALSE)
+#' set.seed(1)
+#' counts <- matrix(rpois(60 * 40, 3), nrow = 60,
+#'                  dimnames = list(paste0("gene", 1:60), paste0("cell", 1:40)))
+#' saveRDS(counts, file.path(base, "P1.rds"))
+#' loader <- Loader$new(list(list(id = "P1", type = "Early")), base,
+#'                      patient_data_path = "")
+#' samples <- loader$load_data()
+#' samples[[1]]
+#' @export
 Loader <- R6Class( # nolint
   "Loader",
   public = list(
@@ -21,6 +33,7 @@ Loader <- R6Class( # nolint
     min_cells = 0,
     min_features = 0,
 
+    #' @description
     #' Initialize the Loader
     #'
     #' @param patients          A list of patients with their metadata.
@@ -32,7 +45,7 @@ Loader <- R6Class( # nolint
     #'                          small patient than a large one. Defaults to 0.
     #' @param min_features      CreateSeuratObject min.features. Defaults to 0.
     #'
-    #' @note THESE WERE HARD-CODED AT min.cells = 50, min.features = 200, and
+    #' @details THESE WERE HARD-CODED AT min.cells = 50, min.features = 200, and
     #'       that combination silently destroys small patients.
     #'       CreateSeuratObject drops cells with fewer than min.features
     #'       detected genes, then genes detected in fewer than min.cells of
@@ -61,6 +74,7 @@ Loader <- R6Class( # nolint
       self$min_features <- min_features
     },
 
+    #' @description
     #' Load Data for All Patients
     #'
     #' This method loads data for all patients, converts them into Seurat
@@ -93,16 +107,16 @@ Loader <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    #' Load Patient Data from RDS File into Seurat Object
-    #'
-    #' This function loads data for a given patient from an RDS file,
-    #' reads the data and creates a Seurat object with metadata.
-    #'
-    #' @param patient              List containing patient metadata.
-    #' @param patient_path         Path to the patient .rds file.
-    #'
-    #' @return                     A Seurat object with loaded data and
-    #'                             metadata.
+    # Load Patient Data from RDS File into Seurat Object
+    #
+    # This function loads data for a given patient from an RDS file,
+    # reads the data and creates a Seurat object with metadata.
+    #
+    # @param patient              List containing patient metadata.
+    # @param patient_path         Path to the patient .rds file.
+    #
+    # @return                     A Seurat object with loaded data and
+    #                             metadata.
     load_rds_file = function(patient, patient_path) {
       rds_file <- paste0(patient_path, ".rds")
       data <- readRDS(rds_file)
@@ -110,19 +124,19 @@ Loader <- R6Class( # nolint
       return(seurat_object)
     },
 
-    #' Load Patient Data from Feature Bc Matrix into Seurat Object
-    #'
-    #' This function loads data for a given patient from a specified directory,
-    #' constructs the data path, reads the data using Read10X, and creates a
-    #' Seurat object with metadata.
-    #'
-    #' @param patient              List containing patient metadata.
-    #' @param base_path            Base path to the data directory.
-    #' @param patient_data_path    Relative path to the data directory within
-    #'                             each patient directory.
-    #'
-    #' @return                     A Seurat object with loaded data and
-    #'                             metadata.
+    # Load Patient Data from Feature Bc Matrix into Seurat Object
+    #
+    # This function loads data for a given patient from a specified directory,
+    # constructs the data path, reads the data using Read10X, and creates a
+    # Seurat object with metadata.
+    #
+    # @param patient              List containing patient metadata.
+    # @param base_path            Base path to the data directory.
+    # @param patient_data_path    Relative path to the data directory within
+    #                             each patient directory.
+    #
+    # @return                     A Seurat object with loaded data and
+    #                             metadata.
     load_bc_matrix = function(patient) {
       patient_id <- patient$id
       data_dir <-
@@ -132,15 +146,15 @@ Loader <- R6Class( # nolint
       return(seurat_object)
     },
 
-    #' Create Seurat Object and Add Metadata
-    #'
-    #' This function creates a Seurat object from the given data and adds
-    #' metadata for each field in the patient list.
-    #'
-    #' @param data         Data to be loaded into the Seurat object.
-    #' @param patient      List containing patient metadata.
-    #'
-    #' @return             A Seurat object with loaded data and metadata.
+    # Create Seurat Object and Add Metadata
+    #
+    # This function creates a Seurat object from the given data and adds
+    # metadata for each field in the patient list.
+    #
+    # @param data         Data to be loaded into the Seurat object.
+    # @param patient      List containing patient metadata.
+    #
+    # @return             A Seurat object with loaded data and metadata.
     create_seurat_object = function(data, patient) {
       seurat_object <-
         CreateSeuratObject(counts = data,

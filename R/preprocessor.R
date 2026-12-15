@@ -1,9 +1,6 @@
-library(Seurat)
-library(SingleR)
-library(R6)
-
 #' Preprocessor Class for Preprocessing Seurat Objects
 #'
+#' @description
 #' This class provides methods to preprocess a list of Seurat objects by
 #' calculating mitochondrial gene percentages, filtering cells, normalizing
 #' data using SCTransform, and annotating cells using SingleR.
@@ -13,6 +10,12 @@ library(R6)
 #' @field min_rna Minimum RNA count for cells to be retained.
 #' @field max_rna Maximum RNA count for cells to be retained.
 #' @field verbose Boolean indicating whether to print detailed messages.
+#' @field do_filter Whether the cell filter is applied (see `$new()`).
+#' @field conserve_memory Passed to SCTransform as `conserve.memory`
+#'        (see `$new()`).
+#' @field variable_features_n Passed to SCTransform as
+#'        `variable.features.n` (see `$new()`).
+#' @field sct_min_cells Passed to SCTransform as `min_cells` (see `$new()`).
 #' @field blueprint_encode Reference data for SingleR annotation.
 #' @field min_sample_cells Samples with at most this many cells after
 #'                    filtering are pooled into one sample before
@@ -20,6 +23,15 @@ library(R6)
 #'                    k.weight; smaller samples make PCA or anchor weighting
 #'                    fail). If the pool is itself this small, it joins the
 #'                    smallest remaining sample. Set to 0 to disable.
+#' @examples
+#' \dontrun{
+#' # `samples` is the list returned by Loader$load_data(). $new() downloads the
+#' # Blueprint/ENCODE reference (celldex) on first use; SCTransform and SingleR
+#' # take minutes on real data.
+#' preprocessor <- Preprocessor$new(samples)
+#' samples <- preprocessor$preprocess_data()
+#' }
+#' @export
 Preprocessor <- R6Class( # nolint
   "Preprocessor",
   public = list(
@@ -35,6 +47,7 @@ Preprocessor <- R6Class( # nolint
     min_sample_cells = 100,
     blueprint_encode = NULL,
 
+    #' @description
     #' Initialize the Preprocessor Object
     #'
     #' @param seurat_list  A list of Seurat objects to be preprocessed.
@@ -114,6 +127,10 @@ Preprocessor <- R6Class( # nolint
     #'                     may return NaN residuals for them in that object.
     #'                     They will not be chosen as anchors, so the effective
     #'                     anchor pool is smaller than the full gene axis.
+    #' @param min_sample_cells Samples with at most this many cells after
+    #'                     filtering are pooled into one sample before
+    #'                     normalization (see the field of the same name).
+    #'                     Defaults to 100; 0 disables pooling.
     initialize = function(seurat_list, mt_threshold = 25,
                           min_rna = 1000, max_rna = 15000,
                           verbose = FALSE, do_filter = TRUE,
@@ -134,6 +151,7 @@ Preprocessor <- R6Class( # nolint
       self$blueprint_encode <- celldex::BlueprintEncodeData()
     },
 
+    #' @description
     #' Preprocess Data
     #'
     #' This function preprocesses a list of Seurat objects by calculating
@@ -180,23 +198,23 @@ Preprocessor <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    #' Preprocess Seurat Object
-    #'
-    #' This function preprocesses a Seurat object by calculating the percentage
-    #' of mitochondrial genes, filtering cells, normalizing data using
-    #' SCTransform, and annotating cells using SingleR.
-    #'
-    #' @param seurat_object    A Seurat object to be preprocessed.
-    #' @param verbose          Boolean indicating whether to print detailed
-    #'                         messages.
-    #' @param blueprint_encode Reference data for SingleR annotation.
-    #'
-    #' @return                 A preprocessed Seurat object.
+    # Preprocess Seurat Object
+    #
+    # This function preprocesses a Seurat object by calculating the percentage
+    # of mitochondrial genes, filtering cells, normalizing data using
+    # SCTransform, and annotating cells using SingleR.
+    #
+    # @param seurat_object    A Seurat object to be preprocessed.
+    # @param verbose          Boolean indicating whether to print detailed
+    #                         messages.
+    # @param blueprint_encode Reference data for SingleR annotation.
+    #
+    # @return                 A preprocessed Seurat object.
     preprocess_seurat = function(seurat_object) {
       private$normalize_and_annotate(private$filter_seurat(seurat_object))
     },
 
-    #' Mitochondrial percentage and cell filter (first half of preprocessing)
+    # Mitochondrial percentage and cell filter (first half of preprocessing)
     filter_seurat = function(seurat_object) {
       seurat_object <- private$calculate_percent_mt(seurat_object)
       if (self$do_filter) {
@@ -211,27 +229,28 @@ Preprocessor <- R6Class( # nolint
       return(seurat_object)
     },
 
-    #' SCTransform and SingleR (second half of preprocessing)
+    # SCTransform and SingleR (second half of preprocessing)
     normalize_and_annotate = function(seurat_object) {
       seurat_object <- private$normalize_data(seurat_object)
       seurat_object <- private$annotate_cells_with_singler(seurat_object)
       return(seurat_object)
     },
 
-    #' Pool Samples Too Small to Normalize and Integrate Separately
-    #'
-    #' Samples with at most `min_sample_cells` cells are merged into one
-    #' sample ("pooled_small_samples"; the original sample is kept in
-    #' `orig_sample`); if that pool is itself too small and other samples
-    #' remain, it joins the smallest of them. Empty samples are dropped.
-    #'
-    #' @param objs A list of filtered Seurat objects, one per sample.
-    #' @return     A list of Seurat objects.
+    # Pool Samples Too Small to Normalize and Integrate Separately
+    #
+    # Samples with at most `min_sample_cells` cells are merged into one
+    # sample ("pooled_small_samples"; the original sample is kept in
+    # `orig_sample`); if that pool is itself too small and other samples
+    # remain, it joins the smallest of them. Empty samples are dropped.
+    #
+    # @param objs A list of filtered Seurat objects, one per sample.
+    # @return     A list of Seurat objects.
     pool_small_samples = function(objs) {
       n <- vapply(objs, ncol, numeric(1))
       if (any(n == 0)) {
         message("  dropping ", sum(n == 0), " empty sample(s) after filtering")
-        objs <- objs[n > 0]; n <- n[n > 0]
+        objs <- objs[n > 0]
+        n <- n[n > 0]
       }
       for (i in seq_along(objs)) objs[[i]]$orig_sample <- objs[[i]]$id
       small <- n <= self$min_sample_cells
@@ -241,29 +260,31 @@ Preprocessor <- R6Class( # nolint
         if (inherits(m[["RNA"]], "Assay5")) m <- JoinLayers(m)
         m
       }
-      pooled <- join(objs[small]); pooled$id <- "pooled_small_samples"
+      pooled <- join(objs[small])
+      pooled$id <- "pooled_small_samples"
       rest <- objs[!small]
       message(sprintf("  pooled %d sample(s) with <= %d cells (%d cells) into one sample",
                       sum(small), self$min_sample_cells, ncol(pooled)))
       if (ncol(pooled) <= self$min_sample_cells && length(rest) > 0) {
         j <- which.min(vapply(rest, ncol, numeric(1)))
         keep_id <- unique(rest[[j]]$id)
-        rest[[j]] <- join(list(rest[[j]], pooled)); rest[[j]]$id <- keep_id
+        rest[[j]] <- join(list(rest[[j]], pooled))
+        rest[[j]]$id <- keep_id
         message("  pool still small: joined sample ", keep_id)
         return(rest)
       }
       c(rest, list(pooled))
     },
 
-    #' Calculate Percentage of Mitochondrial Genes
-    #'
-    #' This function calculates the percentage of mitochondrial genes for each
-    #' cell in a Seurat object.
-    #'
-    #' @param seurat_object A Seurat object.
-    #'
-    #' @return              A Seurat object with added mitochondrial gene
-    #'                      percentage metadata.
+    # Calculate Percentage of Mitochondrial Genes
+    #
+    # This function calculates the percentage of mitochondrial genes for each
+    # cell in a Seurat object.
+    #
+    # @param seurat_object A Seurat object.
+    #
+    # @return              A Seurat object with added mitochondrial gene
+    #                      percentage metadata.
     calculate_percent_mt = function(seurat_object) {
       mitochondrial_genes <-
         grep("^MT-", rownames(seurat_object), value = TRUE)
@@ -272,17 +293,17 @@ Preprocessor <- R6Class( # nolint
       return(seurat_object)
     },
 
-    #' Filter Cells Based on Mitochondrial Content and RNA Count
-    #'
-    #' This function filters cells in a Seurat object based on mitochondrial
-    #' content and RNA count thresholds.
-    #'
-    #' @param seurat_object A Seurat object.
-    #' @param mt_threshold  Threshold for mitochondrial gene percentage.
-    #' @param min_rna       Minimum RNA count for cells to be retained.
-    #' @param max_rna       Maximum RNA count for cells to be retained.
-    #'
-    #' @return              A filtered Seurat object.
+    # Filter Cells Based on Mitochondrial Content and RNA Count
+    #
+    # This function filters cells in a Seurat object based on mitochondrial
+    # content and RNA count thresholds.
+    #
+    # @param seurat_object A Seurat object.
+    # @param mt_threshold  Threshold for mitochondrial gene percentage.
+    # @param min_rna       Minimum RNA count for cells to be retained.
+    # @param max_rna       Maximum RNA count for cells to be retained.
+    #
+    # @return              A filtered Seurat object.
     filter_cells = function(seurat_object) {
       seurat_object <-
         subset(seurat_object,
@@ -291,18 +312,18 @@ Preprocessor <- R6Class( # nolint
       return(seurat_object)
     },
 
-    #' Normalize and Stabilize Variance Using SCTransform
-    #'
-    #' This function normalizes and stabilizes variance in a Seurat object
-    #' using the SCTransform method.
-    #'
-    #' @param seurat_object A Seurat object.
-    #' @param verbose       Boolean indicating whether to print detailed
-    #'                      messages.
-    #'
-    #' @return              A normalized Seurat object.
-    #' @note                Consider adding `residual_type = "pearson"` to
-    #'                      SCTransform if corrected UMI counts are needed.
+    # Normalize and Stabilize Variance Using SCTransform
+    #
+    # This function normalizes and stabilizes variance in a Seurat object
+    # using the SCTransform method.
+    #
+    # @param seurat_object A Seurat object.
+    # @param verbose       Boolean indicating whether to print detailed
+    #                      messages.
+    #
+    # @return              A normalized Seurat object.
+    # @note                Consider adding `residual_type = "pearson"` to
+    #                      SCTransform if corrected UMI counts are needed.
     normalize_data = function(seurat_object) {
       seurat_object <-
         SCTransform(seurat_object,
@@ -314,17 +335,17 @@ Preprocessor <- R6Class( # nolint
       return(seurat_object)
     },
 
-    #' Annotate Cells Using SingleR
-    #'
-    #' This function annotates cells in a Seurat object using SingleR and adds
-    #' the Blueprint/ENCODE main labels (`blueprint_labels`) and SingleR's
-    #' pruned labels (`blueprint_pruned_labels`: NA where the assignment is
-    #' low-confidence) to the Seurat object.
-    #'
-    #' @param seurat_object    A Seurat object.
-    #' @param blueprint_encode Reference data for SingleR annotation.
-    #'
-    #' @return                 A Seurat object with the added labels.
+    # Annotate Cells Using SingleR
+    #
+    # This function annotates cells in a Seurat object using SingleR and adds
+    # the Blueprint/ENCODE main labels (`blueprint_labels`) and SingleR's
+    # pruned labels (`blueprint_pruned_labels`: NA where the assignment is
+    # low-confidence) to the Seurat object.
+    #
+    # @param seurat_object    A Seurat object.
+    # @param blueprint_encode Reference data for SingleR annotation.
+    #
+    # @return                 A Seurat object with the added labels.
     annotate_cells_with_singler = function(seurat_object) {
       singler_results <- SingleR(test = seurat_object[["SCT"]]@counts,
                                  ref = self$blueprint_encode,

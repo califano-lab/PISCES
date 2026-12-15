@@ -11,12 +11,13 @@ From: debian:12-slim
 #         conda activate r-env && Rscript install_extra.R
 #         conda pack -n r-env -o r-env.tar.gz
 # Build:  apptainer build PISCES.sif PISCES.def      (or: singularity build --fakeroot PISCES.sif PISCES.def)
-#         with r-env.tar.gz next to this file.
-# Test:   apptainer exec --pwd /opt/pisces PISCES.sif Rscript -e 'testthat::test_dir("tests/testthat")'
-# Use:    apptainer exec --pwd /opt/pisces --bind /path/to/project PISCES.sif Rscript /path/to/project/my_workflow.r
-#         (the workflow sources classes/*.r relative to its working directory)
-#         with aracne_binary_path <- Sys.getenv("ARACNE3_BIN") and
-#         regulator_dir_path <- "/opt/pisces/regulators/human_hugo"
+#         with r-env.tar.gz next to this file. The build installs the PISCES
+#         package into the packed environment and runs its test suite.
+# Test:   apptainer exec PISCES.sif Rscript -e 'testthat::test_dir("/opt/pisces/tests/testthat", package = "PISCES", load_package = "installed")'
+# Use:    apptainer exec --bind /path/to/project PISCES.sif Rscript /path/to/project/my_workflow.R
+#         (a copy of /opt/pisces/inst/scripts/main_workflow.R) with
+#         aracne_binary_path <- Sys.getenv("ARACNE3_BIN"); regulator_files()
+#         returns the regulator lists of the installed package.
 # Network: preprocessing downloads the Blueprint/ENCODE reference (celldex,
 #         ExperimentHub) on first use. On nodes without internet, run
 #         celldex::BlueprintEncodeData() once where there is, with
@@ -29,12 +30,16 @@ From: debian:12-slim
 
 %files
     r-env.tar.gz /opt/r-env.tar.gz
-    classes /opt/pisces/classes
-    main_workflow.r /opt/pisces/main_workflow.r
-    regulators /opt/pisces/regulators
+    DESCRIPTION /opt/pisces/DESCRIPTION
+    NAMESPACE /opt/pisces/NAMESPACE
+    R /opt/pisces/R
+    man /opt/pisces/man
+    inst /opt/pisces/inst
     tests /opt/pisces/tests
+    vignettes /opt/pisces/vignettes
     environment.yml /opt/pisces/environment.yml
     LICENSE /opt/pisces/LICENSE
+    LICENSE.md /opt/pisces/LICENSE.md
 
 %post
     set -e
@@ -43,6 +48,8 @@ From: debian:12-slim
     # Unpack the packed R environment
     mkdir -p /opt/r-env && tar --no-same-owner -xzf /opt/r-env.tar.gz -C /opt/r-env && rm /opt/r-env.tar.gz
     python3 /opt/r-env/bin/conda-unpack
+    # Install the PISCES package into the packed environment
+    /opt/r-env/bin/R CMD INSTALL /opt/pisces
     # ARACNe3 at commit 07c2074 (tag v0.1.1-beta; CMake project version 1.0.0), with its
     # vendored Boost and GoogleTest; the Release build is build/src/app/ARACNe3_app_release
     git clone https://github.com/califano-lab/ARACNe3 /opt/ARACNe3
@@ -62,7 +69,9 @@ From: debian:12-slim
     export OPENBLAS_NUM_THREADS=1
 
 %test
-    Rscript -e 'library(viper); library(Seurat); library(SingleR); library(SeuratWrappers); cat("R OK\n")'
+    Rscript -e 'library(PISCES); library(SeuratWrappers); stopifnot(all(file.exists(unlist(regulator_files())))); cat("R OK\n")'
     test -x "$ARACNE3_BIN" || { echo "ARACNe3 binary missing: $ARACNE3_BIN" >&2; exit 1; }
     "$ARACNE3_BIN" -h > /dev/null 2>&1 || true   # prints usage; exit code varies by version
     echo "ARACNe3 OK: $ARACNE3_BIN"
+    # The test suite of the installed package, end-to-end ARACNe3 tests included
+    Rscript -e 'testthat::test_dir("/opt/pisces/tests/testthat", package = "PISCES", load_package = "installed", stop_on_failure = TRUE)'

@@ -1,13 +1,11 @@
+# PISCES workflow. Copy this script, fill in the sections marked @todo and run
+# it with Rscript, e.g.:
+#   Rscript -e 'file.copy(system.file("scripts", "main_workflow.R",
+#                                     package = "PISCES"), "my_workflow.R")'
+#   Rscript my_workflow.R
 options(future.globals.maxSize = 200 * 1024^3)
-source("classes/utils.r")
-source("classes/converter.r")
-source("classes/loader.r")
-source("classes/preprocessor.r")
-source("classes/integrator.r")
-source("classes/clusterer.r")
-source("classes/plotter.r")
-source("classes/metacell_generator.r")
-source("classes/runner.r")
+library(PISCES)
+library(Seurat)   # Step 7 works on the Seurat object directly
 
 ####################### DEFINE YOUR LOCAL PATHS HERE ##########################
 
@@ -44,15 +42,12 @@ base_output_path <- "/path/to/output"
 aracne_binary_path <- paste0("/path/to/ARACNe3/build/src/app/",
                              "ARACNe3_app_release")
 
-#' Regulator lists (one HGNC symbol per line) ship with PISCES in
-#' regulators/human_hugo; replace them with your own .txt lists if needed.
-regulator_dir_path <- "regulators/human_hugo"
-regulator_files <- list(
-  cotfs = file.path(regulator_dir_path, "cotfs-hugo.txt"),
-  surface = file.path(regulator_dir_path, "surface-hugo.txt"),
-  sig = file.path(regulator_dir_path, "sig-hugo.txt"),
-  tfs = file.path(regulator_dir_path, "tfs-hugo.txt")
-)
+#' Regulator lists (one HGNC symbol per line) ship with PISCES;
+#' regulator_files() returns their paths as list(cotfs, surface, sig, tfs).
+#' Replace them with your own .txt lists if needed: a named list of paths, and
+#' regulator_dir_path the folder that holds them.
+reg_files <- regulator_files(species = "human")
+regulator_dir_path <- dirname(reg_files$tfs)
 
 ############################## DEFINE METADATA ################################
 
@@ -96,7 +91,7 @@ plot_viper_output_path <- paths$plot_viper_output_path
 aracne_output_path <- paths$aracne_output_path
 viper_output_path <- paths$viper_output_path
 
-rm(Utils, utils)
+rm(utils)
 # =============================================================================
 # Step 0: Conversion for Non-Read10X Data
 # =============================================================================
@@ -107,7 +102,7 @@ rm(Utils, utils)
 # converter <- Converter$new(base_data_path)
 # converter$convert_ensembl_to_gene_names()
 
-# rm(Converter, converter)
+# rm(converter)
 # =============================================================================
 # Step 1: Load data (No action necessary)
 # =============================================================================
@@ -117,7 +112,7 @@ patient_seurat_list <- loader$load_data()
 
 # User can perform intermediate steps here if needed, such as plotting
 
-rm(Loader, loader)
+rm(loader)
 # =============================================================================
 # Step 2: Preprocess data (No action necessary)
 # =============================================================================
@@ -127,7 +122,7 @@ patient_seurat_list <- preprocessor$preprocess_data()
 
 # User can perform intermediate steps here if needed, such as plotting
 
-rm(Preprocessor, preprocessor)
+rm(preprocessor)
 # =============================================================================
 # Step 3: Data Integration and Batch Correction (No action necessary)
 # =============================================================================
@@ -135,7 +130,7 @@ rm(Preprocessor, preprocessor)
 integrator <- Integrator$new(patient_seurat_list, verbose = my_verbose)
 integrated_seurat <- integrator$integrate_data()
 
-rm(Integrator, integrator)
+rm(integrator)
 # =============================================================================
 # Step 4: Clustering
 # =============================================================================
@@ -181,7 +176,7 @@ integrated_seurat <- plotter$seurat_obj
 saveRDS(integrated_seurat,
         file = file.path(base_output_path, "integrated_seurat.rds"))
 
-rm(clusterer)   # the Clusterer class is used again in Step 7
+rm(clusterer)
 # =============================================================================
 # Step 5: Generating Metacell Matrices
 # =============================================================================
@@ -213,14 +208,14 @@ plotter$plot_cluster_freq_by(plot_title, group_by = "type", plot_type = "dot",
 plotter$plot_cluster_freq_by(plot_title, group_by = "type", plot_type = "box",
                              group_levels = group_levels)
 
-rm(MetacellGenerator, generator)
+rm(generator)
 # =============================================================================
 # Step 6: Running ARACNe and VIPER Analysis (No action necessary)
 # =============================================================================
 
 runner <- Runner$new(
   metacell_matrices, base_output_path, aracne_binary_path, aracne_output_path,
-  regulator_files, integrated_seurat, viper_output_path,
+  reg_files, integrated_seurat, viper_output_path,
   #' @todo set threads to the cores available; aracne_jobs ARACNe3 runs are
   #' executed at once (threads are split between them).
   threads = 4, seed = 42, aracne_args = "-x 10", aracne_jobs = 1,
@@ -233,7 +228,7 @@ runner <- Runner$new(
 if (is.null(runner$regulon_library)) runner$run_aracne()
 runner$run_viper()
 
-rm(Runner, runner)
+rm(runner)
 # =============================================================================
 # Step 7: Re-clustering Based on VIPER Results
 # =============================================================================
@@ -298,7 +293,7 @@ best_resolution_viper <- silhouette_results_viper$best_resolution
 integrated_seurat <- clusterer_viper$set_best_clusters(best_resolution_viper)
 
 # Rank master regulators within each regulator class (TFs first).
-regulator_classes <- lapply(regulator_files[c("tfs", "cotfs", "sig", "surface")],
+regulator_classes <- lapply(reg_files[c("tfs", "cotfs", "sig", "surface")],
                             readLines)
 top_regulators_viper <- clusterer_viper$find_top_regulators(
   regulator_classes = regulator_classes)
@@ -325,4 +320,4 @@ plotter_viper <- Plotter$new(integrated_seurat,
                              plot_viper_output_path,
                              cluster_labels_viper)
 
-rm(Clusterer, clusterer_viper, Plotter, plotter_viper)
+rm(clusterer_viper, plotter_viper)

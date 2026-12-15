@@ -1,6 +1,6 @@
 # Tests for MetacellGenerator: depth-based metacell size, membership (checked
 # against an independent recomputation), overlap limits, seeding, files and
-# input validation. Run from the repository root: Rscript tests/run_tests.r
+# input validation. Run with the rest of the suite: see tests/testthat.R.
 
 # Clusters of 500, 300 and 80 cells; Poisson counts with variable depth.
 sim <- suppressWarnings(simulate_seurat())
