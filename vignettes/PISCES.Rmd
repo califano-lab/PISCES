@@ -153,11 +153,37 @@ mats <- generator$generate_metacell_matrices(min_metacells = 10)
 generator$summary[, c("group", "cells", "cells_per_metacell", "metacells")]
 ```
 
+## Steps as functions
+
+The steps inside the `Runner` and the `Clusterer` are also exported as
+functions, which the classes themselves call: `write_aracne_input()`,
+`build_regulons()`, `viper_signature()`, `run_metaviper()`,
+`silhouette_scores()` and `orient_pca()`. For example, any labelling of the
+cells can be scored with the silhouette procedure the `Clusterer` uses to
+choose its resolution:
+
+```{r silhouette}
+set.seed(2)
+emb <- matrix(rnorm(300 * 10), 300, 10)
+emb[1:150, 1:2] <- emb[1:150, 1:2] + 3
+labels <- data.frame(two_groups = rep(c("a", "b"), each = 150),
+                     random = sample(c("a", "b"), 300, replace = TRUE))
+silhouette_scores(emb, labels, n_subsamples = 20, seed = 1)$means
+```
+
 ## Reproducibility
 
 Clustering, metacell sampling and ARACNe3 are seeded (`seed` arguments of
-`Clusterer`, `MetacellGenerator` and `Runner`). ARACNe3 run with more than
-one thread is not bit-reproducible for a given seed. When networks must be
-reproduced exactly, set `aracne_jobs` equal to `threads`, and no larger than
-the number of ARACNe3 runs (network groups x regulator lists), so that each
-run gets one thread.
+`Clusterer`, `MetacellGenerator` and `Runner`). The signs of the principal
+components are fixed (`orient_pca()`), so silhouette scores do not depend on
+the arbitrary signs a PCA returns. ARACNe3 run with more than one thread is
+not bit-reproducible for a given seed. When networks must be reproduced
+exactly, set `aracne_threads = 1` in `Runner$new()`: every ARACNe3 run then
+uses one thread, and `threads` runs execute at once.
+
+```{r reproducible, eval = FALSE}
+runner <- Runner$new(metacells, base_output_path, aracne_binary_path,
+                     aracne_output_path, regulator_files(), integrated,
+                     viper_output_path, threads = 16, seed = 42,
+                     aracne_threads = 1)
+```

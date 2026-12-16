@@ -75,10 +75,17 @@
     - [1. `initialize()`](#1-initialize-8)
     - [2. `generate_cell_count_summary()`](#2-generate_cell_count_summary)
   - [Example Usage](#example-usage-9)
+- [Functions](#functions)
+  - [`write_aracne_input()`](#write_aracne_input)
+  - [`build_regulons()`](#build_regulons)
+  - [`viper_signature()`](#viper_signature)
+  - [`run_metaviper()`](#run_metaviper)
+  - [`silhouette_scores()`](#silhouette_scores)
+  - [`orient_pca()`](#orient_pca)
 
 For any additional questions or contributions, please refer to the repository’s [README.md](./README.md) or open an issue/pull request on GitHub.
 
-All classes below are exported by the PISCES package: load them with `library(PISCES)`. The bundled regulator lists are returned by `regulator_files()`, and the workflow script is installed as `system.file("scripts", "main_workflow.R", package = "PISCES")`.
+All classes below are exported by the PISCES package: load them with `library(PISCES)`. The bundled regulator lists are returned by `regulator_files()`, and the workflow script is installed as `system.file("scripts", "main_workflow.R", package = "PISCES")`. The steps the `Runner` and the `Clusterer` run are also exported as [functions](#functions), which the classes call.
 
 # `Utils` Class
 
@@ -825,7 +832,7 @@ The **`Clusterer`** class facilitates clustering operations on integrated Seurat
 - **Created**: *January, 2025*  
 - **Dependencies**: `R6`, `Seurat`, `dplyr`, `cluster`, `pheatmap`, `Hmisc`, `plyr`, `ggplot2`, `scales`
 
-The `Clusterer` class leverages some functionality from the [`Utils` class](#utils-class) for computing distance matrices (used in silhouette-score evaluation). It’s typically used after data integration to examine different granularity levels of clusters and to identify biologically relevant groupings.
+The `Clusterer` computes silhouette scores with [`silhouette_scores()`](#silhouette_scores) and fixes the signs of its principal components with [`orient_pca()`](#orient_pca). It’s typically used after data integration to examine different granularity levels of clusters and to identify biologically relevant groupings.
 
 ---
 
@@ -888,7 +895,7 @@ clustered_seurat <- clusterer$run_clustering()
 _None._ (Uses the fields in `initialize()`.)
 
 **Details**  
-1. **RunPCA** using the variable features.  
+1. **RunPCA** using the variable features, then [`orient_pca()`](#orient_pca): each principal component is multiplied by -1 where needed so that its largest loading in absolute value is positive. A PC's sign is arbitrary, the sign irlba returns can change with rounding (for example with the number of BLAS threads), and the silhouette distance depends on it; orienting makes it deterministic. Neighbors, clusters and UMAP do not depend on the signs.  
 2. **RunUMAP** to embed the data into a 2D space for visualization.  
 3. **FindNeighbors** on the PCA embeddings (dimensions set in `dims`).  
 4. **FindClusters** (Louvain, `algorithm = 1`) across all `resolutions`, assigning each cell to multiple cluster columns in the Seurat object’s metadata, named `<DefaultAssay>_snn_res.<resolution>` (e.g., `integrated_snn_res.0.1`, `integrated_snn_res.0.2`, etc.).
@@ -922,13 +929,12 @@ sd_scores <- sil_results$sd_scores
 _None._ (Uses the resolutions from initialization and the PCA dimensions via `self$dims`.)
 
 **Details**  
-1. Extracts the cluster assignments for each resolution (the `<DefaultAssay>_snn_res.*` columns; stops if there are none).  
-2. Subsamples cells (max 1000) multiple times (100 by default).  
-3. Computes **1 - Pearson correlation** distance on the chosen PCA embeddings.  
-4. Calculates silhouette widths for each resolution.  
-5. Aggregates into mean ± SD silhouette scores, returning:
-   - **`best_resolution`**: the resolution with the highest mean silhouette.  
-   - **`mean_scores`** and **`sd_scores`**: named vectors keyed by resolution.
+1. Sets the RNG seed (`seed`).  
+2. Extracts the cluster assignments for each resolution (the `<DefaultAssay>_snn_res.*` columns; stops if there are none).  
+3. Scores them with [`silhouette_scores()`](#silhouette_scores) on the PCA embeddings (dimensions `dims`): for each resolution, 100 times, 1,000 cells (all if fewer) are drawn at random, the distance between two cells is **1 - Pearson correlation** of their PC coordinates, and the silhouette widths of the drawn cells are averaged (0 if they all share one cluster).  
+4. Aggregates into mean ± SD silhouette scores, returning:
+   - **`best_resolution`**: the resolution with the highest mean silhouette (the highest such resolution if tied).  
+   - **`mean_scores`** and **`sd_scores`**: unnamed vectors, in the order of `resolutions`.
 
 **Value / Return**  
 A **list** with elements:
@@ -1534,7 +1540,7 @@ The **`Runner`** class runs **ARACNe3** on the metacell matrices, converts the n
 
 - **Author**: *Luka Jovanovic / Obradović Lab / Columbia University*  
 - **Created**: *January, 2025*  
-- **Dependencies**: `R6`, `Seurat`, `viper`
+- **Dependencies**: `R6`, `Seurat`, `viper`, `RhpcBLASctl`
 
 ARACNe3 runs on **exactly the matrices passed to the Runner**, and `run_viper()` reads only the networks produced for those matrices and regulator sets, so files left behind by earlier runs are never mixed in. The VIPER signature covers every gene of the SCT assay with nonzero values: the SCT `data` layer (log-corrected counts) z-scored gene by gene within each sample (`id`; one sample if the column is absent). The integrated assay is not used.
 
@@ -1550,9 +1556,9 @@ runner <- Runner$new(
   metacell_mat, base_output_path, aracne_binary_path, aracne_output_path,
   regulator_files, seurat_obj, viper_output_path,
   threads = 4, seed = 42, aracne_args = "-x 10", viper_cores = min(threads, 8),
-  viper_chunk_size = 2000, regulon_library = NULL, aracne_jobs = 1,
+  viper_chunk_size = 2000, regulon_library = NULL, aracne_jobs = NULL,
   extra_regulons = NULL, extra_regulons_mode = c("separate", "merge"),
-  num_subnets = NULL
+  num_subnets = NULL, aracne_threads = NULL
 )
 ```
 
@@ -1564,35 +1570,36 @@ runner <- Runner$new(
 - `regulator_files`: a named list of regulator lists, e.g. `list(tfs = ..., cotfs = ..., sig = ..., surface = ...)`.  
 - `seurat_obj`: the Seurat object to score (SCT assay; `id` for samples).  
 - `viper_output_path`: where `viper_results.rds` (and, with `extra_regulons` in `"separate"` mode, `viper_results_curated.rds`) is written.  
-- `threads`: a whole number. It is split evenly across the concurrent ARACNe3 runs (`aracne_jobs`; each run gets `floor(threads / concurrent runs)` threads, at least 1, and there are never more concurrent runs than `threads`), caps the workers that build regulons at `min(threads, 8)`, and sets the `viper_cores` default. Defaults to `4`.  
+- `threads`: a whole number. It is shared by the concurrent ARACNe3 runs (see `aracne_jobs` and `aracne_threads`), caps the workers that build regulons at `min(threads, 8)`, and sets the `viper_cores` default. Defaults to `4`.  
 - `seed`: ARACNe3's seed only (a whole number from 0 to 2^31 - 1); it does not seed VIPER or R. A run retried after an ARACNe3 abort uses `seed + attempt - 1`. Defaults to `42`.  
 - `aracne_args`: extra ARACNe3 arguments (default `"-x 10"`: 10 subnetworks).  
 - `num_subnets`: optional number of subnetworks (`-x`); replaces any `-x` in `aracne_args`.  
-- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`. ARACNe3 with more than one thread is not bit-reproducible for a given seed; when networks must be reproduced exactly, set `aracne_jobs = threads`, no larger than the number of runs, so that each run gets one thread. Defaults to `1`.  
-- `viper_cores`, `viper_chunk_size`: parallel VIPER workers (default `min(threads, 8)`) and the maximum number of cells per task (default 2,000; `NULL`: one chunk per worker). Each worker uses one BLAS thread when `RhpcBLASctl` is installed.  
+- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`; each run gets `floor(threads / concurrent runs)` threads, at least 1. `NULL` (default) means `1`, unless `aracne_threads` is given. Give `aracne_jobs` or `aracne_threads`, not both (giving both is an error).  
+- `aracne_threads`: the number of threads of every ARACNe3 run, at most `threads`, or `NULL` (default: split `threads` between `aracne_jobs` runs, as above). When set, every run uses exactly this many threads, and `floor(threads / aracne_threads)` runs (at most the number of runs) execute at once. ARACNe3 with more than one thread is not bit-reproducible for a given seed: **`aracne_threads = 1` gives bit-reproducible networks**.  
+- `viper_cores`, `viper_chunk_size`: parallel VIPER workers (default `min(threads, 8)`) and the maximum number of cells per task (default 2,000; `NULL`: one chunk per worker). Cells are scored with one BLAS thread (in the workers and in this R process, whose setting is restored afterwards).  
 - `regulon_library`: precomputed pruned regulon `.rds` files to score with instead of new networks.  
 - `extra_regulons`, `extra_regulons_mode`: optional curated regulons (e.g. CollecTRI): a data frame or `.csv`/`.tsv` path with columns `source` (or `tf`), `target` and optionally `weight` (its sign is the mode of regulation). `"separate"` (default) scores them on their own into `viper_results_curated.rds`; `"merge"` adds them to metaVIPER as one more network.
 
-Validates `threads`, `seed`, `aracne_jobs`, `viper_cores`, `viper_chunk_size`, `num_subnets` and that every `regulon_library` file exists.
+Validates `threads`, `seed`, `aracne_jobs`, `aracne_threads` (a whole number no larger than `threads`; not together with `aracne_jobs`), `viper_cores`, `viper_chunk_size`, `num_subnets` and that every `regulon_library` file exists.
 
 ---
 
 ### 2. `run_aracne()`
 
-Validates the metacell matrices (a non-empty, uniquely named list of numeric matrices with gene and metacell names) and the regulator files, writes each matrix to `{aracne_output_path}/inputs/clust-{name}.tsv`, and runs ARACNe3 once per matrix and regulator set into `{aracne_output_path}/{reg}_clust-{name}/` (`{reg}` and `{name}` in their file-safe form; the folder is emptied first):
+Validates the metacell matrices (a non-empty, uniquely named list of numeric matrices with gene and metacell names) and the regulator files, writes each matrix to `{aracne_output_path}/inputs/clust-{name}.tsv` (with [`write_aracne_input()`](#write_aracne_input)), and runs ARACNe3 once per matrix and regulator set into `{aracne_output_path}/{reg}_clust-{name}/` (`{reg}` and `{name}` in their file-safe form; the folder is emptied first):
 
 `ARACNe3 -e <input> -r <regulators> -o <folder> --runid {reg}_clust-{name} --threads <t> --seed <seed> <aracne_args>`
 
-Up to `aracne_jobs` runs execute at once, with `threads` split between them. Each run uses its own working directory (ARACNe3 caches its null model there; the cache is removed afterwards). Only an ARACNe3 abort (exit status 134, or `std::out_of_range` in its error output) is retried, up to twice, from a fresh cache with seed `seed + attempt - 1`; the error output of each failed attempt is kept as `aracne3.attempt<i>.stderr` and a warning names the retried runs. Any other failure stops at once. The Runner stops if ARACNe3 still fails or writes no consolidated network (`consolidated-net_{reg}_clust-{name}.tsv`). Returns the network paths invisibly (also stored in `aracne_files`).
+Up to `aracne_jobs` runs execute at once, with `threads` split between them, or, with `aracne_threads` set, `floor(threads / aracne_threads)` runs of `aracne_threads` threads each; a message reports the number of runs, how many execute at once and the threads per run. Each run uses its own working directory (ARACNe3 caches its null model there; the cache is removed afterwards). Only an ARACNe3 abort (exit status 134, or `std::out_of_range` in its error output) is retried, up to twice, from a fresh cache with seed `seed + attempt - 1`; the error output of each failed attempt is kept as `aracne3.attempt<i>.stderr` and a warning names the retried runs. Any other failure stops at once. The Runner stops if ARACNe3 still fails or writes no consolidated network (`consolidated-net_{reg}_clust-{name}.tsv`). Returns the network paths invisibly (also stored in `aracne_files`).
 
 ---
 
 ### 3. `run_viper()`
 
-1. Builds the VIPER signature (see the overview).  
+1. Builds the VIPER signature (see the overview; [`viper_signature()`](#viper_signature)).  
 2. Reads this Runner's networks: those written by `run_aracne()` (or set in `aracne_files`), otherwise the networks expected for this Runner's matrices and regulator sets, stopping if any is missing; or the `regulon_library`.  
-3. Converts each network to a regulon (`aracne2regulon`, mode of regulation estimated on the metacells ARACNe3 saw; for networks whose metacells are not in this session, on the signature), saved in `base_output_path` as `{reg}_clust-{name}_unpruned.rds`, and prunes it with `viper::pruneRegulon(regulon, 50, adaptive = TRUE, eliminate = TRUE)`, saved as `{reg}_clust-{name}_pruned.rds`. In this adaptive mode each regulator keeps its targets in order of decreasing likelihood while the cumulative sum of the squared relative likelihood, `(likelihood / max likelihood)^2`, is at most 50. A regulator with at least 50 targets therefore keeps at least 50, and more when its likelihoods fall off; `eliminate` has no effect in adaptive mode, so no regulator is removed here (VIPER ignores regulons with fewer than 25 targets in the signature, its `minsize`). Networks in which no regulator has 25 targets are skipped. Up to `min(threads, 8)` networks are processed in parallel.  
-4. Runs metaVIPER on all regulons (plus the curated regulons in `"merge"` mode) and saves the NES matrix (regulators x cells) as `viper_results.rds` in `viper_output_path`; it is also returned invisibly.  
+3. Converts each network to a regulon (`aracne2regulon`, mode of regulation estimated on the metacells ARACNe3 saw; for networks whose metacells are not in this session, on the signature), saved in `base_output_path` as `{reg}_clust-{name}_unpruned.rds`, and prunes it with `viper::pruneRegulon(regulon, 50, adaptive = TRUE, eliminate = TRUE)`, saved as `{reg}_clust-{name}_pruned.rds`. In this adaptive mode each regulator keeps its targets in order of decreasing likelihood while the cumulative sum of the squared relative likelihood, `(likelihood / max likelihood)^2`, is at most 50. A regulator with at least 50 targets therefore keeps at least 50, and more when its likelihoods fall off; `eliminate` has no effect in adaptive mode, so no regulator is removed here (VIPER ignores regulons with fewer than 25 targets in the signature, its `minsize`). Networks in which no regulator has 25 targets are skipped. Up to `min(threads, 8)` networks are processed in parallel. This step is [`build_regulons()`](#build_regulons).  
+4. Runs metaVIPER ([`run_metaviper()`](#run_metaviper)) on all regulons (plus the curated regulons in `"merge"` mode) and saves the NES matrix (regulators x cells, regulators sorted in the C locale) as `viper_results.rds` in `viper_output_path`; it is also returned invisibly.  
 5. With `extra_regulons` in `"separate"` mode, also scores the curated regulons on their own and saves that NES matrix as `viper_results_curated.rds`.
 
 **Outputs**  
@@ -1612,7 +1619,8 @@ runner <- Runner$new(
   regulator_files = regulator_files(),
   seurat_obj = integrated_seurat,
   viper_output_path = "/path/to/output/viper_results",
-  threads = 16, seed = 42, aracne_jobs = 4
+  threads = 16, seed = 42,
+  aracne_threads = 1   # one thread per ARACNe3 run, 16 at a time: bit-reproducible networks
 )
 runner$run_aracne()
 nes <- runner$run_viper()   # also saved as viper_results.rds
@@ -1727,4 +1735,85 @@ print(summary_df)
 #    with per-sample cell counts before/after the cell filter.
 rm(table_generator)
 ```
+[Back to Table of Contents](#table-of-contents)
+
+
+# Functions
+
+The steps the `Runner` and the `Clusterer` run are exported as functions, so that a step can be run on its own, for example on networks or regulons built elsewhere. The classes call these same functions, so the results are identical. Each has a help page (e.g. `?build_regulons`).
+
+---
+
+## `write_aracne_input()`
+
+```r
+write_aracne_input(x, file)
+```
+
+Writes an expression matrix (genes x samples, with row and column names; e.g. a metacell matrix) as the tab-separated file ARACNe3 reads with `-e`: a header line of sample names after an empty first field, then one line per gene. Duplicated gene names keep their first row. Returns `file` invisibly. `Runner$run_aracne()` writes its inputs with it.
+
+---
+
+## `build_regulons()`
+
+```r
+build_regulons(network_files, expression, output_dir = NULL,
+               ids = basename(dirname(network_files)), cores = 1, verbose = TRUE)
+```
+
+Converts ARACNe3 consolidated networks into pruned VIPER regulons, as `Runner$run_viper()` does. For each network: reads the regulator, target and mutual information columns; skips it, with a message, if no regulator has 25 targets; builds the regulon with `viper::aracne2regulon()`, estimating the mode of regulation on `expression`; and prunes it with `viper::pruneRegulon(regulon, 50, adaptive = TRUE, eliminate = TRUE)`.
+
+- `expression`: the matrix the networks were inferred from (their metacells), or a list with one matrix per network.  
+- `output_dir`: if set, saves `{id}_unpruned.rds` and `{id}_pruned.rds` there.  
+- `ids`: one unique name per network (default: the folder of each network, which for the Runner's networks is the run id `{reg}_clust-{name}`).  
+- `cores`: networks processed in parallel (forked processes).
+
+Returns a named list of pruned regulons, one per network not skipped (an empty list if all were skipped).
+
+---
+
+## `viper_signature()`
+
+```r
+viper_signature(seurat_obj)
+```
+
+The signature `Runner$run_viper()` scores: the SCT assay's `data` layer, genes with a nonzero sum, z-scored gene by gene within each sample (`id`; one sample if the column is absent). A gene constant within a sample gets 0 there; samples with fewer than 10 cells are named in a warning. Returns a dense genes x cells matrix.
+
+---
+
+## `run_metaviper()`
+
+```r
+run_metaviper(signature, regulons, cores = 1, chunk_size = 2000)
+```
+
+Scores every column of `signature` (genes x samples, with row and column names) with a list of regulons, as `Runner$run_viper()` does: equivalent to `viper::viper(signature, regulons, method = "none")` with its default network weighting (a regulator's NES is the |NES|-weighted mean over the networks that contain it), computed one network at a time and in chunks of at most `chunk_size` columns scored by `cores` forked workers (`NULL`: one chunk per worker). The result does not depend on `cores` or `chunk_size`. Each chunk is scored with one BLAS and one OpenMP thread, set with `RhpcBLASctl` (the caller's setting is restored afterwards), so the scores do not depend on the number of threads. Networks with no regulator of 25 targets in the signature are skipped; regulators no network scores are dropped. Returns the NES matrix, regulators (sorted in the C locale) x samples.
+
+---
+
+## `silhouette_scores()`
+
+```r
+silhouette_scores(embeddings, labels, n_subsamples = 100, subsample_size = 1000,
+                  seed = NULL)
+```
+
+Scores one or more labellings of the same cells with the procedure `Clusterer$calc_silhouette_scores()` uses to choose the resolution: for each labelling, `n_subsamples` times, `subsample_size` cells (all if fewer) are drawn without replacement, the distance between two cells is 1 - the Pearson correlation of their rows of `embeddings` (cells x dimensions, e.g. PCs 1-50), and the silhouette widths of the drawn cells are averaged (0 if they share one label).
+
+- `labels`: a vector or factor (one labelling), or a data frame or matrix with one column per labelling; no missing values.  
+- `seed`: set before the first draw, and the caller's random number stream is restored afterwards; `NULL` draws from the current stream.
+
+Returns a list with `means` and `sd` over the draws, one value per labelling (named by the columns of `labels`). With the PCA embeddings and the `<assay>_snn_res.*` columns, and the Clusterer's seed, it returns the Clusterer's scores.
+
+---
+
+## `orient_pca()`
+
+```r
+orient_pca(object, reduction = "pca")
+```
+
+Multiplies each principal component of a Seurat object's reduction by -1 where needed so that its largest loading in absolute value is positive (loadings, projected loadings and cell embeddings together; a reduction without loadings is oriented by its embeddings). The sign of a PC is arbitrary and the sign irlba returns can change with rounding; computations that depend on it, such as the silhouette distance, then become deterministic. Euclidean and cosine distances, and hence neighbors, clusters and UMAP, are unchanged. `Clusterer$run_clustering()` applies it.
+
 [Back to Table of Contents](#table-of-contents)
