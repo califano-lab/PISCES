@@ -22,10 +22,11 @@ priv <- function(chunk = NULL, cores = 2) {
                   threads = cores, viper_cores = cores, viper_chunk_size = chunk)
   r$.__enclos_env__$private
 }
+score <- function(sig, regs, chunk = NULL, cores = 2) run_metaviper(sig, regs, cores = cores, chunk_size = chunk)
 
 test_that("metaVIPER equals the |NES|-weighted mean of per-network viper()", {
-  d <- toy(); p <- priv()
-  nes <- p$execute_viper(d$sig, d$regs)
+  d <- toy()
+  nes <- score(d$sig, d$regs)
   per <- lapply(d$regs, function(r) viper(d$sig, r, method = "none", verbose = FALSE))
   regs <- sort(unique(unlist(lapply(per, rownames))), method = "radix")
   num <- den <- matrix(0, length(regs), ncol(d$sig), dimnames = list(regs, colnames(d$sig)))
@@ -38,9 +39,9 @@ test_that("chunking does not change the result", {
   # (_R_CHECK_LIMIT_CORES_, which makes parallel::mclapply() stop)
   limit_cores <- tolower(Sys.getenv("_R_CHECK_LIMIT_CORES_", ""))
   skip_if(nzchar(limit_cores) && limit_cores != "false", "R CMD check limits the number of cores to 2")
-  d <- toy(); ref <- priv(chunk = NULL, cores = 1)$execute_viper(d$sig, d$regs)
+  d <- toy(); ref <- score(d$sig, d$regs, chunk = NULL, cores = 1)
   for (ch in c(2, 3, 5, 100)) for (cores in c(1, 3)) {
-    expect_equal(priv(chunk = ch, cores = cores)$execute_viper(d$sig, d$regs), ref, tolerance = 1e-12)
+    expect_equal(score(d$sig, d$regs, chunk = ch, cores = cores), ref, tolerance = 1e-12)
   }
 })
 
@@ -53,11 +54,11 @@ test_that("scoring leaves the caller's BLAS and OpenMP threads unchanged, also f
   RhpcBLASctl::blas_set_num_threads(2); RhpcBLASctl::omp_set_num_threads(2)
   before <- c(RhpcBLASctl::blas_get_num_procs(), RhpcBLASctl::omp_get_max_threads())
   skip_if(before[1] < 2, "this BLAS does not report a settable thread count")
-  priv(chunk = 3, cores = 2)$execute_viper(d$sig, d$regs)       # forked workers
+  score(d$sig, d$regs, chunk = 3, cores = 2)       # forked workers
   expect_equal(c(RhpcBLASctl::blas_get_num_procs(), RhpcBLASctl::omp_get_max_threads()), before)
-  priv(chunk = NULL, cores = 1)$execute_viper(d$sig, d$regs)    # one chunk, in this process
+  score(d$sig, d$regs, chunk = NULL, cores = 1)    # one chunk, in this process
   expect_equal(c(RhpcBLASctl::blas_get_num_procs(), RhpcBLASctl::omp_get_max_threads()), before)
-  priv(chunk = 3, cores = 1)$execute_viper(d$sig, d$regs)       # several chunks, in this process
+  score(d$sig, d$regs, chunk = 3, cores = 1)       # several chunks, in this process
   expect_equal(c(RhpcBLASctl::blas_get_num_procs(), RhpcBLASctl::omp_get_max_threads()), before)
 })
 
@@ -74,7 +75,7 @@ test_that("chunks scored in this process use one BLAS thread", {
   suppressMessages(trace("viper", tracer, print = FALSE, where = asNamespace("viper")))
   on.exit(suppressMessages(untrace("viper", where = asNamespace("viper"))), add = TRUE)
   d <- toy()
-  priv(chunk = NULL, cores = 1)$execute_viper(d$sig, d$regs)
+  score(d$sig, d$regs, chunk = NULL, cores = 1)
   expect_length(rec$seen, length(d$regs))
   expect_true(all(rec$seen == 1))
 })
@@ -84,29 +85,30 @@ test_that("regulators are ordered in the C locale whatever the session's locale"
   # names whose order differs between the C locale and natural-language collations
   new <- c("b1", "B2", "a-3", "A_4", "Z5", "z6", "_7", "c8", "C9")
   regs <- lapply(d$regs, function(r) { names(r) <- new[match(names(r), paste0("R", 1:9))]; r })
-  ref <- priv()$execute_viper(d$sig, regs)
+  ref <- score(d$sig, regs)
   expect_equal(rownames(ref), sort(rownames(ref), method = "radix"))
   expect_equal(rownames(ref), c("A_4", "B2", "C9", "Z5", "_7", "a-3", "b1", "c8", "z6"))
   old <- Sys.getlocale("LC_COLLATE")
   on.exit(Sys.setlocale("LC_COLLATE", old), add = TRUE)
   for (loc in c("C", "en_US.UTF-8", "en_US.utf8", "de_DE.UTF-8")) {
     if (identical(suppressWarnings(Sys.setlocale("LC_COLLATE", loc)), "")) next
-    expect_identical(priv()$execute_viper(d$sig, regs), ref)
+    expect_identical(score(d$sig, regs), ref)
   }
 })
 
 test_that("a network with no regulator of 25 targets is skipped, not an error", {
-  d <- toy(); p <- priv()
+  d <- toy()
   small <- lapply(d$regs[[1]], function(g) list(tfmode = g$tfmode[1:10], likelihood = g$likelihood[1:10]))
   class(small) <- "regulon"; names(small) <- paste0("S", seq_along(small))
   expect_error(viper(d$sig, small, method = "none", verbose = FALSE))
-  expect_equal(p$execute_viper(d$sig, c(d$regs, list(small))), p$execute_viper(d$sig, d$regs), tolerance = 1e-12)
+  expect_equal(score(d$sig, c(d$regs, list(small))), score(d$sig, d$regs), tolerance = 1e-12)
+  expect_error(score(d$sig, list(small)), "No regulator was scored")
 })
 
 test_that("a single-cell signature is scored", {
-  d <- toy(); p <- priv(chunk = 2)
-  one <- p$execute_viper(d$sig[, 1, drop = FALSE], d$regs)
-  all <- p$execute_viper(d$sig, d$regs)
+  d <- toy()
+  one <- score(d$sig[, 1, drop = FALSE], d$regs, chunk = 2)
+  all <- score(d$sig, d$regs, chunk = 2)
   expect_equal(dim(one), c(nrow(all), 1L))
   expect_equal(one[, 1], all[rownames(one), 1], tolerance = 1e-12)
 })
@@ -127,7 +129,7 @@ test_that("the signature is z-scored within each sample", {
   o <- CreateSeuratObject(as(m, "CsparseMatrix"))
   suppressWarnings(o[["SCT"]] <- CreateAssayObject(data = as(log1p(m), "CsparseMatrix")))
   o$id <- rep(c("a", "b"), each = 5)
-  expect_warning(s <- priv()$build_signature(o), "fewer than 10 cells")
+  expect_warning(s <- suppressMessages(viper_signature(o)), "fewer than 10 cells")
   expect_equal(unname(s["g1", 1:5]), rep(0, 5))
   for (g in c("a", "b")) {
     i <- which(o$id == g); z <- s["g2", i]
@@ -145,9 +147,8 @@ test_that("run_viper scores with a precomputed regulon library", {
   out <- file.path(tempdir(), "viper_lib")
   r <- Runner$new(list(), tempdir(), "", tempdir(), list(), o, out, threads = 1,
                   regulon_library = files)
-  nes <- r$run_viper()
-  p <- r$.__enclos_env__$private
-  expect_equal(nes, p$execute_viper(p$build_signature(o), d$regs), tolerance = 1e-12)
+  nes <- suppressMessages(r$run_viper())
+  expect_identical(nes, run_metaviper(suppressMessages(viper_signature(o)), d$regs, cores = 1))
   expect_true(file.exists(file.path(out, "viper_results.rds")))
   expect_error(Runner$new(list(), tempdir(), "", tempdir(), list(), o, out,
                           regulon_library = "no_such_file.rds"), "missing file")
@@ -411,9 +412,8 @@ test_that("names with spaces or underscores, a relative binary and round seeds w
 })
 
 test_that("metaVIPER equals viper() on all networks at once", {
-  d <- toy(); p <- priv()
-  expect_equal(p$execute_viper(d$sig, d$regs),
-               viper(d$sig, d$regs, method = "none", verbose = FALSE)[rownames(p$execute_viper(d$sig, d$regs)), ],
+  d <- toy(); nes <- score(d$sig, d$regs)
+  expect_equal(nes, viper(d$sig, d$regs, method = "none", verbose = FALSE)[rownames(nes), ],
                tolerance = 1e-10)
 })
 
@@ -427,8 +427,115 @@ test_that("curated tables are validated", {
 })
 
 test_that("a dead parallel worker stops the run; missing sample ids are rejected", {
-  p <- priv()
-  expect_error(p$check_workers(list(1, NULL), "VIPER scoring"), "worker died")
+  expect_error(check_workers(list(1, NULL), "VIPER scoring"), "worker died")
   o <- sim$seurat_obj; o$id <- NA
-  expect_error(p$build_signature(o), "missing values")
+  expect_error(viper_signature(o), "missing values")
+})
+
+# ---------------------------------------------------------------------------
+# The public functions give exactly what the Runner computes
+# ---------------------------------------------------------------------------
+test_that("write_aracne_input() writes the Runner's ARACNe3 input files", {
+  runner <- make_runner(fake_aracne(tempfile("bin_")))
+  runner$run_aracne()
+  for (cl in names(sim_mats)) {
+    f <- tempfile(fileext = ".tsv")
+    expect_identical(write_aracne_input(sim_mats[[cl]], f), f)
+    expect_identical(unname(tools::md5sum(f)),
+                     unname(tools::md5sum(file.path(runner$aracne_output_path, "inputs",
+                                                    paste0("clust-", cl, ".tsv")))))
+  }
+  dup <- sim_mats[[1]][c(1, 1, 2), ]
+  f <- tempfile(); write_aracne_input(dup, f)
+  expect_length(readLines(f), 3)                       # the header and two distinct genes
+  expect_error(write_aracne_input(unname(dup), f), "row and column names")
+})
+
+test_that("build_regulons() and run_metaviper() reproduce run_viper() exactly", {
+  bin <- fake_aracne(tempfile("bin_"))
+  runner <- make_runner(bin)
+  runner$run_aracne()
+  nes <- suppressMessages(suppressWarnings({ capture.output(x <- runner$run_viper()); x }))
+  files <- runner$aracne_files
+  ids <- basename(dirname(files))
+  groups <- sub("^tfs_clust-", "", ids)
+  out <- tempfile("regulons_")
+  regs <- suppressMessages({ capture.output(x <- build_regulons(files, sim_mats[groups], output_dir = out)); x })
+  expect_named(regs, ids)
+  for (id in ids) {
+    saved <- file.path(runner$base_output_path, paste0(id, c("_unpruned.rds", "_pruned.rds")))
+    expect_identical(regs[[id]], readRDS(saved[2]))
+    expect_identical(unname(tools::md5sum(file.path(out, paste0(id, c("_unpruned.rds", "_pruned.rds"))))),
+                     unname(tools::md5sum(saved)))
+  }
+  # an independent recomputation with viper's functions
+  net <- read.delim(files[1])
+  tmp <- tempfile(); write.table(net[, 1:3], tmp, sep = "\t", row.names = FALSE, col.names = FALSE, quote = FALSE)
+  manual <- suppressMessages({ capture.output(x <- viper::aracne2regulon(tmp, sim_mats[[groups[1]]], format = "3col",
+                                                                       verbose = FALSE)); x })
+  expect_identical(regs[[1]], viper::pruneRegulon(manual, 50, adaptive = TRUE, eliminate = TRUE))
+  # scoring
+  sig <- suppressMessages(viper_signature(sim$seurat_obj))
+  expect_identical(run_metaviper(sig, regs, cores = runner$viper_cores, chunk_size = runner$viper_chunk_size), nes)
+  expect_identical(run_metaviper(sig, regs, cores = 1, chunk_size = NULL), nes)
+  # one matrix for every network, in parallel
+  same <- suppressMessages({ capture.output(x <- build_regulons(files[1], sim_mats[[groups[1]]], cores = 2)); x })
+  expect_identical(same[[1]], regs[[1]])
+})
+
+test_that("build_regulons() skips networks without a regulator of 25 targets and validates its input", {
+  set.seed(4)
+  m <- matrix(rnorm(300 * 60), 300, 60, dimnames = list(paste0("g", 1:300), paste0("c", 1:60)))
+  base <- tempfile("nets_")
+  write_net <- function(name, r, t) {
+    d <- file.path(base, name); dir.create(d, recursive = TRUE)
+    f <- file.path(d, paste0("consolidated-net_", name, ".tsv"))
+    writeLines(c("regulator.values\ttarget.values\tmi.values\tscc.values\tcount.values\tlog.p.values",
+                 sprintf("%s\t%s\t%.3f\t0.3\t1\t-10", r, t, runif(length(r), 0.1, 0.5))), f)
+    f
+  }
+  dense <- do.call(rbind, lapply(paste0("g", 1:3), function(r) data.frame(r = r, t = sample(paste0("g", 5:300), 40))))
+  f1 <- write_net("tfs_clust-a", dense$r, dense$t)
+  f2 <- write_net("cotfs_clust-a", paste0("g", 1:5), paste0("g", 6:10))
+  expect_message(regs <- build_regulons(c(f1, f2), m, verbose = FALSE),
+                 "skipping network cotfs_clust-a: no regulator has 25 targets \\(5 edges\\)")
+  expect_named(regs, "tfs_clust-a")
+  expect_identical(suppressMessages(build_regulons(f2, m, verbose = FALSE)), setNames(list(), character()))
+  expect_named(build_regulons(f1, m, ids = "x", verbose = FALSE), "x")
+  expect_error(build_regulons(file.path(base, "none.tsv"), m), "not found")
+  expect_error(build_regulons(c(f1, f2), list(m)), "one matrix per network")
+  expect_error(build_regulons(c(f1, f2), m, ids = c("a", "a")), "unique")
+  expect_error(build_regulons(f1, m, cores = 0), "cores")
+})
+
+test_that("viper_signature() z-scores the SCT data within each sample, as an independent computation does", {
+  set.seed(9)
+  m <- matrix(rpois(80 * 30, 2), 80, 30, dimnames = list(paste0("g", 1:80), paste0("c", 1:30)))
+  m[5, ] <- 0                                          # a gene with no counts is dropped
+  o <- suppressWarnings(CreateSeuratObject(as(m, "CsparseMatrix")))
+  suppressWarnings(o[["SCT"]] <- CreateAssayObject(data = as(log1p(m), "CsparseMatrix")))
+  o$id <- rep(c("s1", "s2", "s3"), each = 10)
+  sig <- suppressMessages(viper_signature(o))
+  x <- log1p(m)[rowSums(m) > 0, ]
+  manual <- do.call(cbind, lapply(c("s1", "s2", "s3"), function(g) {
+    z <- t(scale(t(x[, o$id == g])))
+    z[!is.finite(z)] <- 0
+    z
+  }))
+  expect_equal(sig, manual[, colnames(m)], tolerance = 1e-12, ignore_attr = TRUE)
+  expect_identical(dimnames(sig), list(rownames(x), colnames(m)))
+  o$id <- NULL
+  one <- suppressMessages(viper_signature(o))
+  expect_equal(one, { z <- t(scale(t(x))); z[!is.finite(z)] <- 0; z }, tolerance = 1e-12, ignore_attr = TRUE)
+  expect_error(viper_signature(m), "SCT assay")
+})
+
+test_that("run_metaviper() validates its input and accepts a single regulon", {
+  d <- toy()
+  expect_identical(run_metaviper(d$sig, d$regs[[1]]), run_metaviper(d$sig, d$regs[1]))
+  expect_error(run_metaviper(as.data.frame(d$sig), d$regs), "numeric matrix")
+  expect_error(run_metaviper(unname(d$sig), d$regs), "row \\(gene\\) and column names")
+  expect_error(run_metaviper(d$sig, list()), "non-empty list")
+  expect_error(run_metaviper(d$sig, d$regs, cores = 0), "cores")
+  expect_error(run_metaviper(d$sig, d$regs, chunk_size = 0), "chunk_size")
 })

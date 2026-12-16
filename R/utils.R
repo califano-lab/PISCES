@@ -183,3 +183,20 @@ seed_rng <- function(seed) {
     }
   }
 }
+
+# Stop if a Forked Worker Failed or Died
+#
+# `mclapply()` returns a "try-error" for a worker that failed and NULL (with
+# only a warning) for one that was killed, e.g. out of memory; neither may
+# pass as a result.
+#
+# @param results The list `mclapply()` returned.
+# @param what    What the workers computed, for the error message.
+check_workers <- function(results, what) {
+  failed <- vapply(results, inherits, logical(1), "try-error")
+  if (any(failed)) stop(as.character(results[[which(failed)[1]]]), call. = FALSE)
+  if (any(vapply(results, is.null, logical(1)))) {
+    stop(what, ": a parallel worker died without a result (out of memory?). ",
+         "Use fewer parallel jobs or more memory.", call. = FALSE)
+  }
+}

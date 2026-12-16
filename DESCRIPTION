@@ -63,6 +63,7 @@ SystemRequirements: ARACNe3 (https://github.com/califano-lab/ARACNe3) to
     infer networks; not needed to score with precomputed regulons.
 Collate: 
     'PISCES-package.R'
+    'activity.R'
     'utils.R'
     'clusterer.R'
     'converter.R'
@@ -73,6 +74,7 @@ Collate:
     'plotter.R'
     'preprocessor.R'
     'regulator_files.R'
+    'regulons.R'
     'runner.R'
     'silhouette.R'
     'table_generator.R'

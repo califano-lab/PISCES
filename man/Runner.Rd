@@ -13,11 +13,12 @@ that contain it.
 
 The VIPER signature covers every gene in the SCT assay: SCT-corrected log
 counts (the \code{data} layer) are z-scored gene by gene within each sample
-(\code{id}), so each cell is compared with the other cells from its own sample.
-The integrated assay is not used here. It holds only the integration
-features, and \code{aracne2regulon()} drops any edge whose regulator or target is
-missing from the signature, so using it would restrict activity to
-regulators whose own gene happens to be an integration feature.
+(\code{id}), so each cell is compared with the other cells from its own sample
+(see \code{\link[=viper_signature]{viper_signature()}}). The integrated assay is not used here. It holds
+only the integration features, and \code{aracne2regulon()} drops any edge whose
+regulator or target is missing from the signature, so using it would
+restrict activity to regulators whose own gene happens to be an
+integration feature.
 }
 \examples{
 \dontrun{
@@ -90,12 +91,13 @@ to metaVIPER as one more network, weighted together
 with the ARACNe3 networks.}
 
 \item{\code{viper_cores}}{Parallel VIPER workers (default min(threads, 8)); cells
-are split between them. Forked R workers gradually copy
-the parent's memory, so very many workers on a large
-object can exhaust RAM, so the default is capped at 8.
-Cells are scored with one BLAS thread, in the workers
-and in this R process (needs RhpcBLASctl; without it,
-set OPENBLAS_NUM_THREADS=1 before starting R).}
+are split between them (see \code{\link[=run_metaviper]{run_metaviper()}}). Forked
+R workers gradually copy the parent's memory, so very
+many workers on a large object can exhaust RAM, so the
+default is capped at 8. Cells are scored with one BLAS
+thread, in the workers and in this R process (needs
+RhpcBLASctl; without it, set OPENBLAS_NUM_THREADS=1
+before starting R).}
 
 \item{\code{regulon_library}}{Optional precomputed regulons to score with instead
 of networks learned from this dataset: paths to pruned
@@ -212,8 +214,10 @@ ARACNe3 once per matrix and regulator set.
 \subsection{Method \code{run_viper()}}{
 Run VIPER Analysis
 
-Builds regulons from this run's ARACNe3 networks and infers protein
-activity (NES) for every cell. Saves the NES matrix (regulators x
+Builds regulons from this run's ARACNe3 networks with
+\code{\link[=build_regulons]{build_regulons()}} (or reads the \code{regulon_library}) and infers protein
+activity (NES) for every cell with \code{\link[=run_metaviper]{run_metaviper()}}, scoring the
+signature from \code{\link[=viper_signature]{viper_signature()}}. Saves the NES matrix (regulators x
 cells) to \code{viper_results.rds}; with \code{extra_regulons} in "separate"
 mode, also the curated activity to \code{viper_results_curated.rds}.
 \subsection{Usage}{
