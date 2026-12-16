@@ -70,10 +70,10 @@ viper_signature <- function(seurat_obj) {
 #'   are split into chunks of at most `chunk_size`, scored by `cores` forked
 #'   workers. The result does not depend on `cores` or `chunk_size`.
 #'
-#' Each chunk is scored with one BLAS and one OpenMP thread (with the
-#' RhpcBLASctl package installed), so the scores do not depend on the
-#' number of threads; a chunk scored in the calling process restores the
-#' caller's setting afterwards. A network in which no regulator has 25
+#' Each chunk is scored with one BLAS and one OpenMP thread (set with
+#' RhpcBLASctl), so the scores do not depend on the number of threads; a
+#' chunk scored in the calling process restores the caller's setting
+#' afterwards. A network in which no regulator has 25
 #' targets in the signature (VIPER's `minsize`) scores nothing and is
 #' skipped. Regulators no network scores are dropped; rows are sorted in the
 #' C locale, so their order does not depend on the session's locale.
@@ -127,18 +127,16 @@ run_metaviper <- function(signature, regulons, cores = 1, chunk_size = 2000) {
     # sized to the whole node (oversubscription slows scoring considerably).
     # A chunk scored in this process (one chunk, or one worker) restores the
     # caller's setting afterwards.
-    if (requireNamespace("RhpcBLASctl", quietly = TRUE)) {
-      if (Sys.getpid() == parent_pid) {
-        old_blas <- RhpcBLASctl::blas_get_num_procs()
-        old_omp <- RhpcBLASctl::omp_get_max_threads()
-        on.exit({
-          RhpcBLASctl::blas_set_num_threads(old_blas)
-          RhpcBLASctl::omp_set_num_threads(old_omp)
-        }, add = TRUE)
-      }
-      RhpcBLASctl::blas_set_num_threads(1)
-      RhpcBLASctl::omp_set_num_threads(1)
+    if (Sys.getpid() == parent_pid) {
+      old_blas <- RhpcBLASctl::blas_get_num_procs()
+      old_omp <- RhpcBLASctl::omp_get_max_threads()
+      on.exit({
+        RhpcBLASctl::blas_set_num_threads(old_blas)
+        RhpcBLASctl::omp_set_num_threads(old_omp)
+      }, add = TRUE)
     }
+    RhpcBLASctl::blas_set_num_threads(1)
+    RhpcBLASctl::omp_set_num_threads(1)
     x <- signature[, cols, drop = FALSE]
     one <- ncol(x) == 1   # viper() fails on a one-column matrix
     if (one) x <- cbind(x, x)

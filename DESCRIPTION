@@ -33,6 +33,7 @@ Imports:
     pheatmap (>= 1.0.12),
     plyr (>= 1.8.9),
     R6 (>= 2.6.1),
+    RhpcBLASctl (>= 0.23-42),
     scales (>= 1.4.0),
     Seurat (>= 5.4.0),
     SeuratObject (>= 5.1.0),
@@ -46,7 +47,6 @@ Suggests:
     batchelor (>= 1.22.0),
     knitr,
     org.Hs.eg.db (>= 3.20.0),
-    RhpcBLASctl,
     rmarkdown,
     SeuratWrappers (>= 0.4.0),
     testthat (>= 3.0.0)

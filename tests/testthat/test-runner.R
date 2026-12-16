@@ -46,7 +46,6 @@ test_that("chunking does not change the result", {
 })
 
 test_that("scoring leaves the caller's BLAS and OpenMP threads unchanged, also for chunks scored in this process", {
-  skip_if_not_installed("RhpcBLASctl")
   d <- toy()
   blas0 <- RhpcBLASctl::blas_get_num_procs(); omp0 <- RhpcBLASctl::omp_get_max_threads()
   on.exit({ RhpcBLASctl::blas_set_num_threads(blas0); RhpcBLASctl::omp_set_num_threads(omp0) })
@@ -63,7 +62,6 @@ test_that("scoring leaves the caller's BLAS and OpenMP threads unchanged, also f
 })
 
 test_that("chunks scored in this process use one BLAS thread", {
-  skip_if_not_installed("RhpcBLASctl")
   blas0 <- RhpcBLASctl::blas_get_num_procs()
   on.exit(RhpcBLASctl::blas_set_num_threads(blas0))
   RhpcBLASctl::blas_set_num_threads(2)

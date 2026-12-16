@@ -38,10 +38,10 @@ are split into chunks of at most \code{chunk_size}, scored by \code{cores} forke
 workers. The result does not depend on \code{cores} or \code{chunk_size}.
 }
 
-Each chunk is scored with one BLAS and one OpenMP thread (with the
-RhpcBLASctl package installed), so the scores do not depend on the
-number of threads; a chunk scored in the calling process restores the
-caller's setting afterwards. A network in which no regulator has 25
+Each chunk is scored with one BLAS and one OpenMP thread (set with
+RhpcBLASctl), so the scores do not depend on the number of threads; a
+chunk scored in the calling process restores the caller's setting
+afterwards. A network in which no regulator has 25
 targets in the signature (VIPER's \code{minsize}) scores nothing and is
 skipped. Regulators no network scores are dropped; rows are sorted in the
 C locale, so their order does not depend on the session's locale.
