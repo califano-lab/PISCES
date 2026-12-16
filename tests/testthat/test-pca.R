@@ -87,3 +87,10 @@ test_that("the Clusterer's PCA is oriented, so its silhouette scores do not depe
   cl$seurat_obj <- orient_pca(flip_pcs(cl$seurat_obj, c(1, 2, 4)))
   expect_identical(cl$calc_silhouette_scores(), ref)
 })
+
+test_that("the sign rule: the largest absolute loading, the first of exact ties; missing values", {
+  m <- cbind(c(0.1, -0.9, 0.3), c(0.5, -0.5, 0.2), c(-0.5, 0.5, 0.2), c(0, 0, 0), c(NA, -2, 1))
+  expect_identical(pc_signs(m), c(-1, 1, -1, 1, -1))
+  expect_error(pc_signs(cbind(c(1, 2), c(NA, NA))), "Cannot orient component\\(s\\) 2")
+  expect_error(pc_signs(cbind(c(1, 2), c(NaN, Inf))), "Cannot orient component\\(s\\) 2")
+})

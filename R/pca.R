@@ -13,9 +13,20 @@
 #' every component is positive. A reduction without feature loadings is
 #' oriented by its cell embeddings instead.
 #'
+#' The sign is thus set by the loading with the largest absolute value; an
+#' exact tie between loadings of equal absolute value is broken by feature
+#' order (the first such feature). When the two largest absolute loadings of
+#' a component are equal up to rounding and of opposite sign, a tiny
+#' numerical difference can still change which one is chosen, and with it the
+#' sign. Such near-ties are rare; it is one reason to run PISCES with one BLAS
+#' thread (e.g. `OPENBLAS_NUM_THREADS=1`), which makes the PCA itself
+#' reproducible.
+#'
 #' Distances that are invariant to sign flips (Euclidean, cosine), and hence
 #' the neighbor graph, clusters and UMAP, are unchanged, exactly.
-#' [Clusterer]`$run_clustering()` applies it to the PCA it computes.
+#' [Clusterer]`$run_clustering()` applies it to the PCA it computes. JackStraw
+#' results stored in the reduction, if any, are left as they are: their
+#' p-values do not depend on the signs.
 #'
 #' @param object    A Seurat object.
 #' @param reduction Name of the dimensional reduction to orient.
@@ -58,8 +69,15 @@ orient_pca <- function(object, reduction = "pca") {
 # @param basis Numeric matrix, one column per component.
 #
 # @return      For each column, -1 where its largest value in absolute value
-#              is negative and 1 otherwise (also for a column of zeros).
+#              (the first one, if tied) is negative and 1 otherwise (also for
+#              a column of zeros). Missing values are ignored; a column with
+#              no finite value is an error.
 pc_signs <- function(basis) {
+  no_value <- which(colSums(is.finite(basis)) == 0)
+  if (length(no_value) > 0) {
+    stop("Cannot orient component(s) ", paste(no_value, collapse = ", "),
+         ": no finite loading or embedding.", call. = FALSE)
+  }
   s <- apply(basis, 2, function(v) if (v[which.max(abs(v))] < 0) -1 else 1)
   as.numeric(s)
 }

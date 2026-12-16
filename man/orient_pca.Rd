@@ -27,9 +27,20 @@ and its cell embeddings), so that the largest loading in absolute value of
 every component is positive. A reduction without feature loadings is
 oriented by its cell embeddings instead.
 
+The sign is thus set by the loading with the largest absolute value; an
+exact tie between loadings of equal absolute value is broken by feature
+order (the first such feature). When the two largest absolute loadings of
+a component are equal up to rounding and of opposite sign, a tiny
+numerical difference can still change which one is chosen, and with it the
+sign. Such near-ties are rare; it is one reason to run PISCES with one BLAS
+thread (e.g. \code{OPENBLAS_NUM_THREADS=1}), which makes the PCA itself
+reproducible.
+
 Distances that are invariant to sign flips (Euclidean, cosine), and hence
 the neighbor graph, clusters and UMAP, are unchanged, exactly.
-\link{Clusterer}\verb{$run_clustering()} applies it to the PCA it computes.
+\link{Clusterer}\verb{$run_clustering()} applies it to the PCA it computes. JackStraw
+results stored in the reduction, if any, are left as they are: their
+p-values do not depend on the signs.
 }
 \examples{
 set.seed(1)
