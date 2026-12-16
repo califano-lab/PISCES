@@ -16,7 +16,8 @@ pca_object <- function(seed = 1, genes = 80, cells = 60, npcs = 8) {
 # Multiply the components in `which` by -1, as the SVD may do.
 flip_pcs <- function(o, which, reduction = "pca") {
   red <- o[[reduction]]
-  s <- rep(1, ncol(Embeddings(red))); s[which] <- -1
+  s <- rep(1, ncol(Embeddings(red)))
+  s[which] <- -1
   red@cell.embeddings <- sweep(Embeddings(red), 2, s, `*`)
   red@feature.loadings <- sweep(SeuratObject::Loadings(red), 2, s, `*`)
   o[[reduction]] <- red
@@ -64,8 +65,9 @@ test_that("a reduction without loadings is oriented by its embeddings; bad input
 test_that("silhouette scores do not depend on the PC signs after orientation, but do before", {
   o <- pca_object()
   labels <- data.frame(a = rep(c("x", "y"), each = 30), b = rep(c("x", "y", "z"), 20))
-  sil <- function(obj) silhouette_scores(Embeddings(obj, "pca"), labels,
-                                         n_subsamples = 5, subsample_size = 40, seed = 3)
+  sil <- function(obj) {
+    silhouette_scores(Embeddings(obj, "pca"), labels, n_subsamples = 5, subsample_size = 40, seed = 3)
+  }
   ref <- sil(orient_pca(o))
   flipped <- flip_pcs(o, c(1, 3))
   expect_false(isTRUE(all.equal(sil(flipped), sil(o))))   # the silhouette distance is sign-dependent

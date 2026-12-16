@@ -34,8 +34,10 @@ reference_silhouette <- function(emb, clust, n_sub = 100, size = 1000) {
 test_that("silhouette scores equal the reference procedure exactly", {
   d <- sil_data()
   for (size in c(40, 1000)) {
-    set.seed(7); ref <- reference_silhouette(d$emb, d$labels, n_sub = 20, size = size)
-    set.seed(7); got <- silhouette_scores(d$emb, d$labels, n_subsamples = 20, subsample_size = size)
+    set.seed(7)
+    ref <- reference_silhouette(d$emb, d$labels, n_sub = 20, size = size)
+    set.seed(7)
+    got <- silhouette_scores(d$emb, d$labels, n_subsamples = 20, subsample_size = size)
     expect_identical(unname(got$means), ref$means)
     expect_identical(unname(got$sd), ref$sd)
     expect_named(got$means, names(d$labels))
@@ -44,8 +46,10 @@ test_that("silhouette scores equal the reference procedure exactly", {
 
 test_that("`seed` gives the scores of set.seed(seed) and leaves the caller's random numbers unchanged", {
   d <- sil_data()
-  set.seed(11); ref <- silhouette_scores(d$emb, d$labels, n_subsamples = 10, subsample_size = 50)
-  set.seed(99); before <- .Random.seed
+  set.seed(11)
+  ref <- silhouette_scores(d$emb, d$labels, n_subsamples = 10, subsample_size = 50)
+  set.seed(99)
+  before <- .Random.seed
   got <- silhouette_scores(d$emb, d$labels, n_subsamples = 10, subsample_size = 50, seed = 11)
   expect_identical(got, ref)
   expect_identical(.Random.seed, before)
@@ -73,7 +77,8 @@ test_that("a single cluster scores 0", {
 test_that("invalid input is rejected", {
   d <- sil_data()
   expect_error(silhouette_scores(d$emb, d$labels[-1, ]), "one value per cell")
-  lab <- d$labels; lab$res.0.1[3] <- NA
+  lab <- d$labels
+  lab$res.0.1[3] <- NA
   expect_error(silhouette_scores(d$emb, lab), "missing values")
   expect_error(silhouette_scores(d$emb[, 1, drop = FALSE], d$labels), "at least 2")
   expect_error(silhouette_scores(d$emb, d$labels, n_subsamples = 0), "n_subsamples")

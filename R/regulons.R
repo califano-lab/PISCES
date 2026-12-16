@@ -171,13 +171,12 @@ network_to_regulon <- function(net, expression, verbose = TRUE) {
   on.exit(unlink(edges_file), add = TRUE)
   write.table(net, edges_file, sep = "\t", row.names = FALSE, col.names = FALSE,
               quote = FALSE)
-  regulon <- tryCatch(
-    aracne2regulon(afile = edges_file, eset = expression, format = "3col",
-                   verbose = verbose),
-    error = function(e) {
-      stop("Failed to convert ARACNe output to regulon object: ",
-           conditionMessage(e), call. = FALSE)
-    })
+  regulon <- tryCatch(aracne2regulon(afile = edges_file, eset = expression,
+                                     format = "3col", verbose = verbose),
+                      error = function(e) {
+                        stop("Failed to convert ARACNe output to regulon object: ",
+                             conditionMessage(e), call. = FALSE)
+                      })
   if (is.null(regulon) || length(regulon) == 0) {
     stop("Regulon object is NULL or empty.", call. = FALSE)
   }
