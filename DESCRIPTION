@@ -73,4 +73,5 @@ Collate:
     'preprocessor.R'
     'regulator_files.R'
     'runner.R'
+    'silhouette.R'
     'table_generator.R'

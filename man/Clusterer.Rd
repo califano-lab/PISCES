@@ -33,9 +33,10 @@ data.}
 \item{\code{seed}}{RNG seed set before the resolution sweep, before the
 silhouette subsampling and for \code{FindAllMarkers()} (default 1234).}
 
-\item{\code{utils}}{A \link{Utils} object used to compute distance matrices. It is
-created when the class is defined and shared by all Clusterer
-objects.}
+\item{\code{utils}}{A \link{Utils} object, created when the class is defined and
+shared by all Clusterer objects. Not used by the class itself (the
+silhouette distances are computed by \code{\link[=silhouette_scores]{silhouette_scores()}}); kept
+for compatibility.}
 }
 \if{html}{\out{</div>}}
 }
@@ -121,30 +122,22 @@ Find the Best Clustering Resolution Using Silhouette Scores
 
 This function identifies the best clustering resolution for a Seurat
 object by calculating silhouette scores for various resolutions and
-selecting the one with the highest mean silhouette score.
+selecting the one with the highest mean silhouette score. It sets the
+seed, then scores the \verb{<DefaultAssay>_snn_res.*} clusterings with
+\code{\link[=silhouette_scores]{silhouette_scores()}} on the PCs in \code{dims}.
 \subsection{Usage}{
 \if{html}{\out{<div class="r">}}\preformatted{Clusterer$calc_silhouette_scores()}\if{html}{\out{</div>}}
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{resolutions}}{A vector of clustering resolutions to evaluate.}
-
-\item{\code{pca_dims}}{A vector of PCA dimensions to use for silhouette score
-calculation.}
-}
-\if{html}{\out{</div>}}
-}
 \subsection{Returns}{
 A list containing:
 \itemize{
 \item best_resolution: The resolution with the highest mean silhouette
-score.
-\item mean_scores:     A named vector of mean silhouette scores for each
-resolution.
-\item sd_scores:       A named vector of standard deviations of silhouette
-scores for each resolution.
+score (the highest such resolution if tied).
+\item mean_scores:     The mean silhouette score of each resolution, in
+the order of \code{resolutions}.
+\item sd_scores:       The standard deviation of the silhouette score of
+each resolution, in the same order.
 }
 }
 }
