@@ -12,9 +12,10 @@
 #' @field verbose A logical value indicating whether to print verbose output.
 #' @field seed RNG seed set before the resolution sweep, before the
 #'        silhouette subsampling and for `FindAllMarkers()` (default 1234).
-#' @field utils A [Utils] object used to compute distance matrices. It is
-#'        created when the class is defined and shared by all Clusterer
-#'        objects.
+#' @field utils A [Utils] object, created when the class is defined and
+#'        shared by all Clusterer objects. Not used by the class itself (the
+#'        silhouette distances are computed by [silhouette_scores()]); kept
+#'        for compatibility.
 #' @include utils.R
 #' @examples
 #' \dontrun{
@@ -72,7 +73,9 @@ Clusterer <- R6Class( # nolint
     #' Run Clustering
     #'
     #' This method performs PCA, UMAP, neighbor finding, and clustering on the
-    #' Seurat object.
+    #' Seurat object. The sign of each principal component is fixed with
+    #' [orient_pca()], so that the silhouette scores do not depend on the
+    #' arbitrary signs the PCA returns.
     #'
     #' @return The Seurat object with clustering results.
     run_clustering = function() {
@@ -83,6 +86,9 @@ Clusterer <- R6Class( # nolint
       self$seurat_obj <-
         RunPCA(self$seurat_obj, features = features, npcs = npcs,
                verbose = self$verbose)
+      # Fix the PCs' arbitrary signs, on which the silhouette distance
+      # depends (see orient_pca()).
+      self$seurat_obj <- orient_pca(self$seurat_obj, "pca")
       # PCA can return fewer components than requested; use only the
       # components that exist.
       self$dims <- self$dims[self$dims <= ncol(Embeddings(self$seurat_obj, "pca"))]
@@ -102,19 +108,21 @@ Clusterer <- R6Class( # nolint
     #'
     #' This function identifies the best clustering resolution for a Seurat
     #' object by calculating silhouette scores for various resolutions and
-    #' selecting the one with the highest mean silhouette score.
-    #'
-    #' @param resolutions A vector of clustering resolutions to evaluate.
-    #' @param pca_dims A vector of PCA dimensions to use for silhouette score
-    #'                 calculation.
+    #' selecting the one with the highest mean silhouette score. It sets the
+    #' seed, then scores the `<DefaultAssay>_snn_res.*` clusterings with
+    #' [silhouette_scores()] on the PCs in `dims`.
     #'
     #' @return A list containing:
     #'  - best_resolution: The resolution with the highest mean silhouette
-    #'                     score.
-    #'  - mean_scores:     A named vector of mean silhouette scores for each
-    #'                     resolution.
-    #'  - sd_scores:       A named vector of standard deviations of silhouette
-    #'                     scores for each resolution.
+    #'                     score (the highest such resolution if tied).
+    #'                     Resolutions whose mean score is undefined (NA,
+    #'                     e.g. every drawn cell in its own cluster) are
+    #'                     ignored with a warning; if all are, this is an
+    #'                     error.
+    #'  - mean_scores:     The mean silhouette score of each resolution, in
+    #'                     the order of `resolutions`.
+    #'  - sd_scores:       The standard deviation of the silhouette score of
+    #'                     each resolution, in the same order.
     calc_silhouette_scores = function() {
       set.seed(self$seed)
       # FindClusters names its columns "<DefaultAssay>_snn_res.<r>", so this
@@ -131,20 +139,25 @@ Clusterer <- R6Class( # nolint
                                           fixed = TRUE), drop = FALSE]
       if (ncol(clustering_results) == 0L)
         stop("No clustering columns found matching '", assay_prefix, "'")
-      pca_matrix <-
-        as.data.frame(
-          # [, self$dims] selects PCs. This was [self$dims, ], which selects
-          # the first length(dims) CELLS (50 by default) instead - so the old
-          # code chose best_resolution from those cells rather than the PCs.
-          t(Embeddings(self$seurat_obj, reduction = "pca")[, self$dims])
-        )
-      silhouette_scores <-
-        private$compute_silhouette_scores(pca_matrix, clustering_results)
-      mean_scores <- silhouette_scores$means
-      sd_scores <- silhouette_scores$sd
+      embeddings <- Embeddings(self$seurat_obj, reduction = "pca")[, self$dims, drop = FALSE]
+      # The seed was set above; silhouette_scores() draws from that stream.
+      sil <- silhouette_scores(embeddings, clustering_results)
+      mean_scores <- unname(sil$means)
+      sd_scores <- unname(sil$sd)
 
-      best_resolution <-
-        tail(self$resolutions[which(mean_scores == max(mean_scores))], n = 1)
+      defined <- !is.na(mean_scores)
+      if (!any(defined)) {
+        stop("No resolution has a defined mean silhouette score (in every draw, ",
+             "each cell was in its own cluster or the distances were undefined).",
+             call. = FALSE)
+      }
+      if (!all(defined)) {
+        warning("No defined mean silhouette score at resolution(s) ",
+                paste(self$resolutions[!defined], collapse = ", "),
+                "; they are not considered.", call. = FALSE)
+      }
+      best <- which(defined & mean_scores == max(mean_scores[defined]))
+      best_resolution <- tail(self$resolutions[best], n = 1)
 
       return(list(best_resolution = best_resolution, mean_scores = mean_scores,
                   sd_scores = sd_scores))
@@ -305,80 +318,6 @@ Clusterer <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    # Compute silhouette scores for multiple Louvain clusterings
-    #
-    # This function evaluates multiple Louvain clusterings of a single-cell
-    # matrix by computing the silhouette scores for a subsample of the data.
-    # It iterates over 100 alternative resolution values, each time
-    # sub-sampling 1000 cells (or fewer if fewer are available) and calculates
-    # the mean and standard deviation of the silhouette scores for each
-    # clustering resolution.
-    #
-    # @param mat   Matrix with rows as principal component vectors and columns
-    #              as samples.
-    # @param clust Matrix with rows as samples and each column as a clustering
-    #              vector for a given resolution.
-    #
-    # @return      List containing the means and standard deviations of
-    #              silhouette scores for each clustering resolution.
-    compute_silhouette_scores = function(mat, clust) {
-      num_resolutions <- ncol(clust)
-      num_subsamples <- 100
-
-      silhouette_scores <-
-        private$initialize_silhouette_scores(num_subsamples,
-                                             num_resolutions)
-
-      for (resolution_index in 1:num_resolutions) {
-        for (subsample_index in 1:num_subsamples) {
-          sampled_indices <- private$sample_cells(mat, 1000)
-          distance_matrix <-
-            self$utils$compute_distance_matrix(mat[, sampled_indices])
-          silhouette_scores[subsample_index, resolution_index] <-
-            private$compute_silhouette_width(
-              clust[sampled_indices, resolution_index],
-              distance_matrix
-            )
-        }
-      }
-
-      list(means = colMeans(silhouette_scores, na.rm = TRUE),
-           sd = apply(silhouette_scores, 2, sd, na.rm = TRUE))
-    },
-
-    # Initialize matrix for storing silhouette scores
-    #
-    # @param num_subsamples  Number of subsamples to compute.
-    # @param num_resolutions Number of resolution values/clustering vectors.
-    #
-    # @return                Initialized matrix for storing silhouette scores.
-    initialize_silhouette_scores = function(num_subsamples, num_resolutions) {
-      matrix(rep(NA, num_subsamples * num_resolutions), nrow = num_subsamples)
-    },
-
-    # Randomly sample cells from the matrix
-    #
-    # @param mat       Data matrix.
-    # @param num_cells Number of cells to sample.
-    #
-    # @return          Indices of sampled cells.
-    sample_cells = function(mat, num_cells) {
-      sample(seq_len(ncol(mat)), min(num_cells, ncol(mat)))
-    },
-
-    # Compute the mean silhouette width for a clustering
-    #
-    # @param clustering      Clustering vector for the subsampled cells.
-    # @param distance_matrix Distance matrix for the subsampled cells.
-    #
-    # @return                Mean silhouette width for the clustering.
-    compute_silhouette_width = function(clustering, distance_matrix) {
-      if (length(unique(clustering)) <= 1) return(0)
-
-      silhouette_scores <- silhouette(as.numeric(clustering), distance_matrix)
-      mean(silhouette_scores[, "sil_width"])
-    },
-
     # Find Cluster Markers
     #
     # This function identifies the top marker genes for a given cluster using

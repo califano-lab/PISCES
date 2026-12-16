@@ -90,7 +90,7 @@ MetacellGenerator <- R6Class( # nolint
     #' @param seed             RNG seed for seed-cell sampling (NULL: use the
     #'                         session's random state).
     initialize = function(seurat_obj, base_output_path, seed = 42) {
-      if (!is.null(seed)) Utils$new()$check_whole_number(seed, "seed", minimum = 0)
+      if (!is.null(seed)) check_whole_number(seed, "seed", minimum = 0)
       self$seurat_obj <- seurat_obj
       self$base_output_path <- base_output_path
       self$seed <- seed
@@ -181,7 +181,7 @@ MetacellGenerator <- R6Class( # nolint
           stop("No metadata column `", group_by, "` to group cells by.")
         }
         if (!is.null(self$seed)) {
-          restore_rng <- private$seed_rng(self$seed)
+          restore_rng <- seed_rng(self$seed)
           on.exit(restore_rng(), add = TRUE)
         }
 
@@ -192,7 +192,11 @@ MetacellGenerator <- R6Class( # nolint
           tryCatch(private$cell_depth(depth_col),
                    error = function(e) rep(NA_real_, ncol(self$seurat_obj)))
         clustering <- as.character(self$seurat_obj@meta.data[[group_by]])
-        clust_table <- table(clustering)
+        # Groups are processed, and draw their seed cells from the RNG, in
+        # this order: sort the names in the C locale (method = "radix"), so
+        # the metacells do not depend on the session's locale.
+        clust_table <- table(factor(clustering,
+                                    levels = sort(unique(clustering), method = "radix")))
         n_cells <- as.numeric(clust_table)
         names(n_cells) <- names(clust_table)
         mean_depth <- tapply(depth, clustering, mean)[names(clust_table)]
@@ -346,29 +350,6 @@ MetacellGenerator <- R6Class( # nolint
   #                           PRIVATE METHODS                                 #
   #############################################################################
   private = list(
-    # Seed the RNG and Return a Function That Undoes It
-    #
-    # Sets the seed and returns a function that restores the previous
-    # `.Random.seed` (or removes it if there was none), so seeding the
-    # metacell sampling has no side effect on the caller's later draws.
-    #
-    # @param seed The seed to set.
-    #
-    # @return     A function with no arguments that restores the RNG state.
-    seed_rng = function(seed) {
-      global <- globalenv()
-      had_seed <- exists(".Random.seed", envir = global, inherits = FALSE)
-      old_seed <- if (had_seed) get(".Random.seed", envir = global) else NULL
-      set.seed(seed)
-      function() {
-        if (had_seed) {
-          assign(".Random.seed", old_seed, envir = global)
-        } else if (exists(".Random.seed", envir = global, inherits = FALSE)) {
-          rm(".Random.seed", envir = global)
-        }
-      }
-    },
-
     # UMI Depth of Every Cell
     #
     # @param depth_col Metadata column with UMI counts; if absent, the counts

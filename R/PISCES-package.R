@@ -39,7 +39,7 @@ NULL
 #'   PrepSCTIntegration Read10X RenameCells RunPCA RunUMAP SCTransform
 #'   ScaleData SelectIntegrationFeatures VariableFeatures VariableFeatures<-
 #'   VlnPlot
-#' @importFrom SeuratObject JoinLayers LayerData Layers
+#' @importFrom SeuratObject JoinLayers LayerData Layers Loadings
 #' @importFrom SingleR SingleR
 #' @importFrom stats as.dist cor quantile sd setNames
 #' @importFrom utils head read.csv read.delim read.table tail write.csv
@@ -47,13 +47,14 @@ NULL
 #' @importFrom viper aracne2regulon
 NULL
 
-# These packages are only called as `pkg::fun()` inside the R6 classes, where
-# R CMD check does not look for such calls; one import each records the
-# dependency. The classes keep calling them with the prefix.
+# These packages are only called as `pkg::fun()`, mostly inside the R6
+# classes, where R CMD check does not look for such calls; one import each
+# records the dependency. The code keeps calling them with the prefix.
 #
 #' @importFrom celldex BlueprintEncodeData
 #' @importFrom parallel mclapply
 #' @importFrom plyr mapvalues
+#' @importFrom RhpcBLASctl blas_set_num_threads
 #' @importFrom tools file_path_sans_ext
 NULL
 

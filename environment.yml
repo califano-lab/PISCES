@@ -23,6 +23,11 @@ dependencies:
   - libxml2
   - openssl
   - hdf5
+  # BLAS: OpenBLAS 0.3.28, pthreads build, as in the tested environment. Numerical
+  # results that go through BLAS (e.g. the PCA) can differ in the last digits
+  # between OpenBLAS versions; a fresh solve would otherwise pick a newer one.
+  - libblas=3.9.0=*_openblas
+  - libopenblas=0.3.28=pthreads_h94d23a6_1
   # R packages (versions as in the tested environment)
   - bioconductor-alabaster.base==1.6.1
   - bioconductor-alabaster.matrix==1.6.1

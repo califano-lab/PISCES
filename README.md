@@ -16,6 +16,7 @@
     - [Define Metadata](#define-metadata)
     - [Define Other Preferences](#define-other-preferences)
     - [Reusing Precomputed Networks](#reusing-precomputed-networks)
+    - [Using the Steps as Functions](#using-the-steps-as-functions)
     - [Memory](#memory)
     - [Running the Tests](#running-the-tests)
     - [Further Documentation](#further-documentation)
@@ -141,9 +142,6 @@ BiocManager::install("batchelor")
 
 # ENSEMBL ID to gene symbol conversion (Converter)
 BiocManager::install(c("AnnotationDbi", "org.Hs.eg.db"))
-
-# Optional: one BLAS thread per parallel VIPER worker
-install.packages("RhpcBLASctl")
 ```
 
 To install every package at the version PISCES was tested with, use the conda environment below instead.
@@ -177,7 +175,7 @@ conda activate r-env
 Rscript install_extra.R
 ```
 
-The R packages then match the tested versions exactly; conda can still choose different builds of system libraries. For a fixed environment, use the container below.
+The R packages then match the tested versions exactly. OpenBLAS is pinned to the tested build (0.3.28, pthreads), and the `libblas` wrapper is constrained to its OpenBLAS variant; conda can still choose different builds of other system libraries. For a fixed environment, use the container below.
 
 ### Container
 
@@ -203,7 +201,7 @@ apptainer exec --bind /path/to/project PISCES.sif Rscript /path/to/project/my_wo
 
 Preprocessing downloads the Blueprint/ENCODE reference (`celldex`, via ExperimentHub) on first use. On compute nodes without internet access, run `celldex::BlueprintEncodeData()` once on a machine that has it, with `EXPERIMENT_HUB_CACHE` set to a writable shared directory, and set the same `EXPERIMENT_HUB_CACHE` when running the workflow.
 
-ARACNe3 run with more than one thread is not bit-reproducible for a given seed. When networks must be reproduced exactly, set `aracne_jobs` equal to `threads`, and no larger than the number of ARACNe3 runs (network groups x regulator lists), so that each run gets one thread.
+ARACNe3 run with more than one thread is not bit-reproducible for a given seed. When networks must be reproduced exactly, set `aracne_threads = 1` in `Runner$new()`: every ARACNe3 run then uses one thread, and `min(threads, number of runs)` runs execute at once, so the networks are bit-reproducible for a given seed.
 
 [Back to Table of Contents](#table-of-contents)
 
@@ -298,12 +296,31 @@ runner <- Runner$new(..., regulon_library =
 runner$run_viper()
 ```
 
+### Using the Steps as Functions
+
+The steps the `Runner` and the `Clusterer` run are also exported as functions,
+for scripts that run a step on its own; the classes call these same functions,
+so the results are identical:
+
+```r
+write_aracne_input(metacells, "clust-all.tsv")                # ARACNe3 input file
+regulons <- build_regulons(network_files, metacells)          # networks -> pruned regulons
+signature <- viper_signature(seurat_obj)                      # per-sample z-scored SCT data
+nes <- run_metaviper(signature, regulons, cores = 4)          # metaVIPER activity
+sil <- silhouette_scores(Embeddings(seurat_obj, "pca")[, 1:50],
+                         seurat_obj@meta.data["cell_type"], seed = 1234)
+seurat_obj <- orient_pca(seurat_obj)                          # fix the signs of the PCs
+```
+
+See their help pages (e.g. `?build_regulons`) or [DOCS.md](./DOCS.md#functions).
+
 ### Memory
 
 Activity scoring dominates run time and memory on large datasets. Cells are
 scored in chunks of at most `viper_chunk_size` cells (default 2,000) by
 `viper_cores` parallel workers; lower either value if memory is short. Results
-do not depend on either setting.
+do not depend on `viper_cores`; a different `viper_chunk_size` can change them
+only by floating-point rounding (of the order of 1e-15).
 
 ### Running the Tests
 

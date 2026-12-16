@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use PISCES, please cite it using the metadata in this file."
+type: software
+title: "PISCES: Protein Activity Inference for Single-Cell RNA-Seq Data"
+abstract: "An R pipeline that infers regulator protein activity in single cells from single-cell RNA-seq data."
+authors:
+  - family-names: Jovanovic
+    given-names: Luka
+    email: lj2642@columbia.edu
+    affiliation: Columbia University
+    orcid: "https://orcid.org/0009-0000-1692-1523"
+version: 1.0.1
+license: MIT
+repository-code: "https://github.com/califano-lab/PISCES"
+url: "https://github.com/califano-lab/PISCES"
+keywords:
+  - single-cell RNA-seq
+  - protein activity
+  - gene regulatory networks
+  - VIPER
+  - ARACNe
+  - R
