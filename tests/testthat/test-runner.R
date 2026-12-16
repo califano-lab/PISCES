@@ -219,7 +219,11 @@ test_that("an ARACNe3 network with no regulator of 25 targets is skipped when bu
   r <- Runner$new(list(), tempdir(), "", tempdir(), list(), NULL, tempdir(), threads = 1)
   r$aracne_files <- files
   p <- r$.__enclos_env__$private
-  expect_message(regs <- p$generate_regulon_objects(base, m, base), "skipping network cotfs_clust-a")
+  msgs <- capture_messages(capture.output(regs <- p$generate_regulon_objects(base, m, base)))
+  expect_true(any(grepl("skipping network cotfs_clust-a", msgs)))
+  # the signature fallback is reported for the network used, not for the skipped one
+  expect_true(any(grepl("^  tfs_clust-a: no metacells in this session", msgs)))
+  expect_false(any(grepl("cotfs_clust-a: no metacells in this session", msgs, fixed = TRUE)))
   expect_equal(names(regs), "tfs_clust-a")
   expect_true(length(regs[[1]]) == 4)
   r$aracne_files <- files[2]

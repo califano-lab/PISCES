@@ -461,17 +461,17 @@ Runner <- R6Class( # nolint
       # metacells in this session, fall back to the VIPER signature.
       tab <- private$run_table()
       ids <- basename(dirname(aracne_output_files))
-      esets <- lapply(ids, function(id) {
-        cl <- tab$cluster[match(id, tab$run_id)]
-        if (!is.na(cl)) return(self$metacell_mat[[cl]])
-        message(sprintf("  %s: no metacells in this session; mode of regulation from the signature", id))
-        exp_mat
-      })
+      groups <- tab$cluster[match(ids, tab$run_id)]
+      esets <- lapply(groups, function(cl) if (is.na(cl)) exp_mat else self$metacell_mat[[cl]])
       regulon_list <- build_regulons(aracne_output_files, esets,
                                      output_dir = output_base_path, ids = ids,
                                      cores = min(self$threads, 8))
       if (length(regulon_list) == 0) {
         stop("No ARACNe3 network has a regulator with 25 targets.")
+      }
+      # Report the fallback only for networks that were used (not skipped).
+      for (id in intersect(ids[is.na(groups)], names(regulon_list))) {
+        message(sprintf("  %s: no metacells in this session; mode of regulation from the signature", id))
       }
 
       return(regulon_list)
