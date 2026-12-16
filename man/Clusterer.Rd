@@ -136,6 +136,10 @@ A list containing:
 \itemize{
 \item best_resolution: The resolution with the highest mean silhouette
 score (the highest such resolution if tied).
+Resolutions whose mean score is undefined (NA,
+e.g. every drawn cell in its own cluster) are
+ignored with a warning; if all are, this is an
+error.
 \item mean_scores:     The mean silhouette score of each resolution, in
 the order of \code{resolutions}.
 \item sd_scores:       The standard deviation of the silhouette score of

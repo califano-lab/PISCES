@@ -115,6 +115,10 @@ Clusterer <- R6Class( # nolint
     #' @return A list containing:
     #'  - best_resolution: The resolution with the highest mean silhouette
     #'                     score (the highest such resolution if tied).
+    #'                     Resolutions whose mean score is undefined (NA,
+    #'                     e.g. every drawn cell in its own cluster) are
+    #'                     ignored with a warning; if all are, this is an
+    #'                     error.
     #'  - mean_scores:     The mean silhouette score of each resolution, in
     #'                     the order of `resolutions`.
     #'  - sd_scores:       The standard deviation of the silhouette score of
@@ -141,8 +145,19 @@ Clusterer <- R6Class( # nolint
       mean_scores <- unname(sil$means)
       sd_scores <- unname(sil$sd)
 
-      best_resolution <-
-        tail(self$resolutions[which(mean_scores == max(mean_scores))], n = 1)
+      defined <- !is.na(mean_scores)
+      if (!any(defined)) {
+        stop("No resolution has a defined mean silhouette score (in every draw, ",
+             "each cell was in its own cluster or the distances were undefined).",
+             call. = FALSE)
+      }
+      if (!all(defined)) {
+        warning("No defined mean silhouette score at resolution(s) ",
+                paste(self$resolutions[!defined], collapse = ", "),
+                "; they are not considered.", call. = FALSE)
+      }
+      best <- which(defined & mean_scores == max(mean_scores[defined]))
+      best_resolution <- tail(self$resolutions[best], n = 1)
 
       return(list(best_resolution = best_resolution, mean_scores = mean_scores,
                   sd_scores = sd_scores))

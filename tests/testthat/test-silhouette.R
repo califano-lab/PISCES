@@ -106,3 +106,20 @@ test_that("the Clusterer's silhouette scores are those of silhouette_scores() wi
   ref <- reference_silhouette(Embeddings(cl$seurat_obj, "pca")[, 1:9], cl$seurat_obj@meta.data[, cols])
   expect_identical(res$mean_scores, ref$means)
 })
+
+test_that("the Clusterer ignores resolutions without a defined score, and stops if none has one", {
+  d <- sil_data(cells = 60)
+  o <- suppressWarnings(CreateSeuratObject(as(abs(t(d$emb)) * 10, "CsparseMatrix")))
+  emb <- d$emb
+  colnames(emb) <- paste0("PC_", seq_len(ncol(emb)))
+  o[["pca"]] <- SeuratObject::CreateDimReducObject(embeddings = emb, key = "PC_", assay = "RNA")
+  singletons <- factor(seq_len(ncol(o)))            # every cell its own cluster: undefined
+  o$RNA_snn_res.0.5 <- singletons
+  o$RNA_snn_res.1 <- d$labels$res.0.2
+  cl <- Clusterer$new(o, resolutions = c(0.5, 1), dims = 1:10, seed = 3)
+  expect_warning(res <- cl$calc_silhouette_scores(), "resolution\\(s\\) 0.5; they are not considered")
+  expect_true(is.na(res$mean_scores[1]))
+  expect_identical(res$best_resolution, 1)
+  cl$seurat_obj$RNA_snn_res.1 <- singletons
+  expect_error(cl$calc_silhouette_scores(), "No resolution has a defined mean silhouette score")
+})
