@@ -27,7 +27,7 @@ test_that("metaVIPER equals the |NES|-weighted mean of per-network viper()", {
   d <- toy(); p <- priv()
   nes <- p$execute_viper(d$sig, d$regs)
   per <- lapply(d$regs, function(r) viper(d$sig, r, method = "none", verbose = FALSE))
-  regs <- sort(unique(unlist(lapply(per, rownames))))
+  regs <- sort(unique(unlist(lapply(per, rownames))), method = "radix")
   num <- den <- matrix(0, length(regs), ncol(d$sig), dimnames = list(regs, colnames(d$sig)))
   for (x in per) { num[rownames(x), ] <- num[rownames(x), ] + x * abs(x); den[rownames(x), ] <- den[rownames(x), ] + abs(x) }
   expect_equal(nes, (num / den)[rownames(nes), ], tolerance = 1e-10)
@@ -44,12 +44,55 @@ test_that("chunking does not change the result", {
   }
 })
 
-test_that("parallel scoring leaves the parent's BLAS threads unchanged", {
+test_that("scoring leaves the caller's BLAS and OpenMP threads unchanged, also for chunks scored in this process", {
   skip_if_not_installed("RhpcBLASctl")
-  d <- toy(); before <- RhpcBLASctl::blas_get_num_procs()
-  priv(chunk = 3, cores = 2)$execute_viper(d$sig, d$regs)
+  d <- toy()
+  blas0 <- RhpcBLASctl::blas_get_num_procs(); omp0 <- RhpcBLASctl::omp_get_max_threads()
+  on.exit({ RhpcBLASctl::blas_set_num_threads(blas0); RhpcBLASctl::omp_set_num_threads(omp0) })
+  # Set more than one thread, so a function that set 1 and did not restore would be caught.
+  RhpcBLASctl::blas_set_num_threads(2); RhpcBLASctl::omp_set_num_threads(2)
+  before <- c(RhpcBLASctl::blas_get_num_procs(), RhpcBLASctl::omp_get_max_threads())
+  skip_if(before[1] < 2, "this BLAS does not report a settable thread count")
+  priv(chunk = 3, cores = 2)$execute_viper(d$sig, d$regs)       # forked workers
+  expect_equal(c(RhpcBLASctl::blas_get_num_procs(), RhpcBLASctl::omp_get_max_threads()), before)
+  priv(chunk = NULL, cores = 1)$execute_viper(d$sig, d$regs)    # one chunk, in this process
+  expect_equal(c(RhpcBLASctl::blas_get_num_procs(), RhpcBLASctl::omp_get_max_threads()), before)
+  priv(chunk = 3, cores = 1)$execute_viper(d$sig, d$regs)       # several chunks, in this process
+  expect_equal(c(RhpcBLASctl::blas_get_num_procs(), RhpcBLASctl::omp_get_max_threads()), before)
+})
+
+test_that("chunks scored in this process use one BLAS thread", {
+  skip_if_not_installed("RhpcBLASctl")
+  blas0 <- RhpcBLASctl::blas_get_num_procs()
+  on.exit(RhpcBLASctl::blas_set_num_threads(blas0))
+  RhpcBLASctl::blas_set_num_threads(2)
+  skip_if(RhpcBLASctl::blas_get_num_procs() < 2, "this BLAS does not report a settable thread count")
+  # record the BLAS threads at each call of viper::viper()
+  rec <- new.env(); rec$seen <- integer()
+  tracer <- bquote(assign("seen", c(get("seen", envir = .(rec)), RhpcBLASctl::blas_get_num_procs()),
+                          envir = .(rec)))
+  suppressMessages(trace("viper", tracer, print = FALSE, where = asNamespace("viper")))
+  on.exit(suppressMessages(untrace("viper", where = asNamespace("viper"))), add = TRUE)
+  d <- toy()
   priv(chunk = NULL, cores = 1)$execute_viper(d$sig, d$regs)
-  expect_equal(RhpcBLASctl::blas_get_num_procs(), before)
+  expect_length(rec$seen, length(d$regs))
+  expect_true(all(rec$seen == 1))
+})
+
+test_that("regulators are ordered in the C locale whatever the session's locale", {
+  d <- toy()
+  # names whose order differs between the C locale and natural-language collations
+  new <- c("b1", "B2", "a-3", "A_4", "Z5", "z6", "_7", "c8", "C9")
+  regs <- lapply(d$regs, function(r) { names(r) <- new[match(names(r), paste0("R", 1:9))]; r })
+  ref <- priv()$execute_viper(d$sig, regs)
+  expect_equal(rownames(ref), sort(rownames(ref), method = "radix"))
+  expect_equal(rownames(ref), c("A_4", "B2", "C9", "Z5", "_7", "a-3", "b1", "c8", "z6"))
+  old <- Sys.getlocale("LC_COLLATE")
+  on.exit(Sys.setlocale("LC_COLLATE", old), add = TRUE)
+  for (loc in c("C", "en_US.UTF-8", "en_US.utf8", "de_DE.UTF-8")) {
+    if (identical(suppressWarnings(Sys.setlocale("LC_COLLATE", loc)), "")) next
+    expect_identical(priv()$execute_viper(d$sig, regs), ref)
+  }
 })
 
 test_that("a network with no regulator of 25 targets is skipped, not an error", {

@@ -61,8 +61,9 @@
 #'                    are split between them. Forked R workers gradually copy
 #'                    the parent's memory, so very many workers on a large
 #'                    object can exhaust RAM, so the default is capped at 8.
-#'                    Each worker uses one BLAS thread (needs RhpcBLASctl;
-#'                    without it, set OPENBLAS_NUM_THREADS=1 before starting R).
+#'                    Cells are scored with one BLAS thread, in the workers
+#'                    and in this R process (needs RhpcBLASctl; without it,
+#'                    set OPENBLAS_NUM_THREADS=1 before starting R).
 #' @field regulon_library Optional precomputed regulons to score with instead
 #'                    of networks learned from this dataset: paths to pruned
 #'                    regulon .rds files, e.g.
@@ -797,13 +798,26 @@ Runner <- R6Class( # nolint
     #
     # @return NES matrix, regulators x cells.
     execute_viper = function(exp_mat, regulon_list) {
-      regs <- sort(unique(unlist(lapply(regulon_list, names))))
+      # method = "radix" sorts in the C locale, so the order of regulators
+      # (the rows of the NES matrix) does not depend on the session's locale.
+      regs <- sort(unique(as.character(unlist(lapply(regulon_list, names)))),
+                   method = "radix")
       parent_pid <- Sys.getpid()
       score_chunk <- function(cols) {
-        # One BLAS thread per forked worker: otherwise every worker starts a
-        # multithreaded BLAS sized to the whole node, and the oversubscribed
-        # threads slow scoring considerably. The parent keeps its setting.
-        if (Sys.getpid() != parent_pid && requireNamespace("RhpcBLASctl", quietly = TRUE)) {
+        # One BLAS and OpenMP thread while scoring, so that scores do not
+        # depend on the number of threads, and forked workers do not each
+        # start a BLAS sized to the whole node (oversubscription slows scoring
+        # considerably). A chunk scored in this process (one chunk, or one
+        # worker) restores the caller's setting afterwards.
+        if (requireNamespace("RhpcBLASctl", quietly = TRUE)) {
+          if (Sys.getpid() == parent_pid) {
+            old_blas <- RhpcBLASctl::blas_get_num_procs()
+            old_omp <- RhpcBLASctl::omp_get_max_threads()
+            on.exit({
+              RhpcBLASctl::blas_set_num_threads(old_blas)
+              RhpcBLASctl::omp_set_num_threads(old_omp)
+            }, add = TRUE)
+          }
           RhpcBLASctl::blas_set_num_threads(1)
           RhpcBLASctl::omp_set_num_threads(1)
         }
@@ -847,7 +861,8 @@ Runner <- R6Class( # nolint
       # (its minsize); a regulator no network scored is dropped rather than
       # reported as an all-zero row. Chunks can differ only through cells
       # whose NES is exactly 0 everywhere, so keep regulators any chunk scored.
-      keep <- sort(unique(unlist(lapply(parts, rownames))))
+      keep <- sort(unique(as.character(unlist(lapply(parts, rownames)))),
+                   method = "radix")
       parts <- lapply(parts, function(p) {
         m <- matrix(0, length(keep), ncol(p), dimnames = list(keep, colnames(p)))
         m[rownames(p), ] <- p

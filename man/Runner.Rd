@@ -93,8 +93,9 @@ with the ARACNe3 networks.}
 are split between them. Forked R workers gradually copy
 the parent's memory, so very many workers on a large
 object can exhaust RAM, so the default is capped at 8.
-Each worker uses one BLAS thread (needs RhpcBLASctl;
-without it, set OPENBLAS_NUM_THREADS=1 before starting R).}
+Cells are scored with one BLAS thread, in the workers
+and in this R process (needs RhpcBLASctl; without it,
+set OPENBLAS_NUM_THREADS=1 before starting R).}
 
 \item{\code{regulon_library}}{Optional precomputed regulons to score with instead
 of networks learned from this dataset: paths to pruned
