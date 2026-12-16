@@ -275,15 +275,8 @@ integrated_seurat <- SetAssayData(integrated_seurat, assay = "VIPER",
                                   new.data = as.matrix(nes))
 rm(nes)
 
-# Perform PCA on the VIPER assay
-integrated_seurat <- RunPCA(integrated_seurat,
-                            assay = "VIPER",
-                            features = viper_features,
-                            npcs = min(50, ncol(integrated_seurat) - 1,
-                                       length(viper_features) - 1),
-                            verbose = my_verbose)
-
-# Re-cluster the data based on VIPER results
+# Re-cluster the data based on VIPER results (the Clusterer runs the PCA on
+# the VIPER assay's variable features, i.e. all regulators)
 clusterer_viper <- Clusterer$new(integrated_seurat, verbose = my_verbose)
 clusterer_viper$run_clustering()
 
