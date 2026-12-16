@@ -11,7 +11,10 @@ run_metaviper(signature, regulons, cores = 1, chunk_size = 2000)
 and column names, such as \code{\link[=viper_signature]{viper_signature()}} returns.}
 
 \item{regulons}{A list of regulons (each as from \code{\link[=build_regulons]{build_regulons()}} or
-\code{viper::aracne2regulon()}), or a single regulon.}
+\code{viper::aracne2regulon()}), or a single regulon. A regulon
+is a named list of regulators, each a list with a named
+numeric \code{tfmode} (the mode of regulation of each target)
+and a numeric \code{likelihood} of the same length.}
 
 \item{cores}{Parallel workers (forked processes).}
 

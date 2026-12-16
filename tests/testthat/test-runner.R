@@ -636,6 +636,20 @@ test_that("run_metaviper() validates its input and accepts a single regulon", {
   expect_error(run_metaviper(as.data.frame(d$sig), d$regs), "numeric matrix")
   expect_error(run_metaviper(unname(d$sig), d$regs), "row \\(gene\\) and column names")
   expect_error(run_metaviper(d$sig, list()), "non-empty list")
+  # an unclassed single regulon is accepted as one
+  plain <- unclass(d$regs[[1]])
+  expect_identical(run_metaviper(d$sig, plain), run_metaviper(d$sig, d$regs[1]))
+  # malformed regulons are rejected with a clear message
+  no_lik <- lapply(d$regs[[2]], function(g) list(tfmode = g$tfmode))
+  expect_error(run_metaviper(d$sig, list(d$regs[[1]], no_lik)), "Not a valid regulon: element\\(s\\) 2")
+  short <- d$regs[[1]]
+  short[[1]]$likelihood <- short[[1]]$likelihood[-1]
+  expect_error(run_metaviper(d$sig, list(short)), "Not a valid regulon: element\\(s\\) 1")
+  unnamed <- d$regs[[1]]
+  names(unnamed[[1]]$tfmode) <- NULL
+  expect_error(run_metaviper(d$sig, list(unnamed)), "Not a valid regulon")
+  expect_error(run_metaviper(d$sig, list(1:3)), "Not a valid regulon")
+  expect_error(run_metaviper(d$sig, list(list(a = 1))), "Not a valid regulon")
   expect_error(run_metaviper(d$sig, d$regs, cores = 0), "cores")
   expect_error(run_metaviper(d$sig, d$regs, chunk_size = 0), "chunk_size")
 })

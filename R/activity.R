@@ -87,7 +87,10 @@ viper_signature <- function(seurat_obj) {
 #' @param signature  Numeric matrix, genes x samples (e.g. cells), with row
 #'                   and column names, such as [viper_signature()] returns.
 #' @param regulons   A list of regulons (each as from [build_regulons()] or
-#'                   `viper::aracne2regulon()`), or a single regulon.
+#'                   `viper::aracne2regulon()`), or a single regulon. A regulon
+#'                   is a named list of regulators, each a list with a named
+#'                   numeric `tfmode` (the mode of regulation of each target)
+#'                   and a numeric `likelihood` of the same length.
 #' @param cores      Parallel workers (forked processes).
 #' @param chunk_size Maximum number of columns per task; NULL: all columns in
 #'                   one chunk, scored in this process. Every chunk has at
@@ -115,10 +118,16 @@ run_metaviper <- function(signature, regulons, cores = 1, chunk_size = 2000) {
         is.null(rownames(signature)) || is.null(colnames(signature))) {
     stop("`signature` must be a numeric matrix with row (gene) and column names.", call. = FALSE)
   }
-  if (inherits(regulons, "regulon")) regulons <- list(regulons)
-  if (!is.list(regulons) || length(regulons) == 0 ||
-        !all(vapply(regulons, is.list, logical(1)))) {
+  if (inherits(regulons, "regulon") || is_regulon(regulons)) regulons <- list(regulons)
+  if (!is.list(regulons) || length(regulons) == 0) {
     stop("`regulons` must be a regulon or a non-empty list of regulons.", call. = FALSE)
+  }
+  bad <- which(!vapply(regulons, is_regulon, logical(1)))
+  if (length(bad) > 0) {
+    stop("`regulons` must be a regulon or a non-empty list of regulons. Not a valid ",
+         "regulon: element(s) ", paste(bad, collapse = ", "), " (a regulon is a named ",
+         "list of regulators, each a list with a named numeric `tfmode` and a numeric ",
+         "`likelihood` of the same length).", call. = FALSE)
   }
   check_whole_number(cores, "cores")
   if (!is.null(chunk_size)) check_whole_number(chunk_size, "chunk_size")
@@ -193,4 +202,22 @@ run_metaviper <- function(signature, regulons, cores = 1, chunk_size = 2000) {
     m
   })
   do.call(cbind, parts)[, colnames(signature), drop = FALSE]
+}
+
+# Is `x` a VIPER Regulon?
+#
+# @param x Any object.
+#
+# @return  TRUE for a non-empty named list of regulators, each a list with a
+#          named numeric `tfmode` and a numeric `likelihood` of the same
+#          length; FALSE otherwise.
+is_regulon <- function(x) {
+  if (!is.list(x) || length(x) == 0 || is.null(names(x)) || anyNA(names(x)) ||
+        any(!nzchar(names(x)))) {
+    return(FALSE)
+  }
+  all(vapply(x, function(g) {
+    is.list(g) && is.numeric(g[["tfmode"]]) && !is.null(names(g[["tfmode"]])) &&
+      is.numeric(g[["likelihood"]]) && length(g[["likelihood"]]) == length(g[["tfmode"]])
+  }, logical(1)))
 }
