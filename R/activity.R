@@ -68,7 +68,13 @@ viper_signature <- function(seurat_obj) {
 #'   network's NES into one regulators x samples x networks array;
 #' - with `method = "none"` each column is scored on its own, so the columns
 #'   are split into chunks of at most `chunk_size`, scored by `cores` forked
-#'   workers. The result does not depend on `cores` or `chunk_size`.
+#'   workers.
+#'
+#' The chunks depend only on the number of columns and `chunk_size`, so for a
+#' given signature, regulons and `chunk_size` the result is identical whatever
+#' `cores`. A different `chunk_size` can change the scores by floating-point
+#' rounding (of the order of 1e-15): `viper()` scores a chunk with matrix
+#' products whose rounding can depend on the number of columns.
 #'
 #' Each chunk is scored with one BLAS and one OpenMP thread (set with
 #' RhpcBLASctl), so the scores do not depend on the number of threads; a
@@ -83,9 +89,9 @@ viper_signature <- function(seurat_obj) {
 #' @param regulons   A list of regulons (each as from [build_regulons()] or
 #'                   `viper::aracne2regulon()`), or a single regulon.
 #' @param cores      Parallel workers (forked processes).
-#' @param chunk_size Maximum number of columns per task; NULL: one chunk per
-#'                   worker. Every chunk has at least 2 columns, as
-#'                   `viper()` needs.
+#' @param chunk_size Maximum number of columns per task; NULL: all columns in
+#'                   one chunk, scored in this process. Every chunk has at
+#'                   least 2 columns, as `viper()` needs.
 #'
 #' @return The NES matrix, regulators x samples, in the column order of
 #'         `signature`.
@@ -160,11 +166,12 @@ run_metaviper <- function(signature, regulons, cores = 1, chunk_size = 2000) {
     if (one) out <- out[, 1, drop = FALSE]
     out
   }
-  # Equal-sized chunks of at most chunk_size columns (one per worker if
-  # NULL); viper() fails on a one-column matrix, so every chunk gets >= 2
-  # columns.
+  # Equal-sized chunks of at most chunk_size columns (one chunk if NULL); they
+  # depend only on the number of columns and chunk_size, never on `cores`, so
+  # the result does not depend on `cores` either. viper() fails on a
+  # one-column matrix, so every chunk gets >= 2 columns.
   n <- ncol(signature)
-  n_chunks <- if (is.null(chunk_size)) cores else ceiling(n / chunk_size)
+  n_chunks <- if (is.null(chunk_size)) 1 else ceiling(n / chunk_size)
   n_chunks <- max(1, min(n_chunks, floor(n / 2)))
   chunks <- if (n_chunks == 1) list(seq_len(n)) else
     split(seq_len(n), cut(seq_len(n), n_chunks, labels = FALSE))

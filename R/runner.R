@@ -83,8 +83,11 @@
 #'                    chunks of at most this many cells, handed to the
 #'                    `viper_cores` workers one at a time, so a worker's
 #'                    memory depends on the chunk, not on the dataset (a chunk
-#'                    has at least 2 cells, as viper() needs). NULL: one chunk
-#'                    per worker.
+#'                    has at least 2 cells, as viper() needs). NULL: all cells
+#'                    in one chunk. For a given `viper_chunk_size` the activity
+#'                    is identical whatever `viper_cores`; a different
+#'                    `viper_chunk_size` can change it by floating-point
+#'                    rounding (see [run_metaviper()]).
 #' @field utils A [Utils] object used to validate arguments.
 #' @examples
 #' \dontrun{

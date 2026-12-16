@@ -319,7 +319,8 @@ See their help pages (e.g. `?build_regulons`) or [DOCS.md](./DOCS.md#functions).
 Activity scoring dominates run time and memory on large datasets. Cells are
 scored in chunks of at most `viper_chunk_size` cells (default 2,000) by
 `viper_cores` parallel workers; lower either value if memory is short. Results
-do not depend on either setting.
+do not depend on `viper_cores`; a different `viper_chunk_size` can change them
+only by floating-point rounding (of the order of 1e-15).
 
 ### Running the Tests
 

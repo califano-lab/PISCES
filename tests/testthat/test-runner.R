@@ -40,7 +40,18 @@ test_that("metaVIPER equals the |NES|-weighted mean of per-network viper()", {
   expect_equal(nes, (num / den)[rownames(nes), ], tolerance = 1e-10)
 })
 
-test_that("chunking does not change the result", {
+test_that("for a given chunk_size the result is identical whatever the number of workers", {
+  d <- toy()
+  for (ch in list(NULL, 2, 3, 5, 100)) {
+    ref <- score(d$sig, d$regs, chunk = ch, cores = 1)
+    expect_identical(score(d$sig, d$regs, chunk = ch, cores = 2), ref)
+  }
+  # chunk_size = NULL is one chunk, whatever the number of workers
+  expect_identical(score(d$sig, d$regs, chunk = NULL, cores = 2),
+                   score(d$sig, d$regs, chunk = ncol(d$sig), cores = 1))
+})
+
+test_that("chunking changes the result at most by floating-point rounding", {
   # scores with 3 workers; R CMD check --as-cran allows at most 2
   # (_R_CHECK_LIMIT_CORES_, which makes parallel::mclapply() stop)
   limit_cores <- tolower(Sys.getenv("_R_CHECK_LIMIT_CORES_", ""))

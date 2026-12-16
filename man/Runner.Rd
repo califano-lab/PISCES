@@ -123,8 +123,11 @@ datasets too small to learn networks from (fewer than
 chunks of at most this many cells, handed to the
 \code{viper_cores} workers one at a time, so a worker's
 memory depends on the chunk, not on the dataset (a chunk
-has at least 2 cells, as viper() needs). NULL: one chunk
-per worker.}
+has at least 2 cells, as viper() needs). NULL: all cells
+in one chunk. For a given \code{viper_chunk_size} the activity
+is identical whatever \code{viper_cores}; a different
+\code{viper_chunk_size} can change it by floating-point
+rounding (see \code{\link[=run_metaviper]{run_metaviper()}}).}
 
 \item{\code{utils}}{A \link{Utils} object used to validate arguments.}
 }

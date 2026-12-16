@@ -15,9 +15,9 @@ and column names, such as \code{\link[=viper_signature]{viper_signature()}} retu
 
 \item{cores}{Parallel workers (forked processes).}
 
-\item{chunk_size}{Maximum number of columns per task; NULL: one chunk per
-worker. Every chunk has at least 2 columns, as
-\code{viper()} needs.}
+\item{chunk_size}{Maximum number of columns per task; NULL: all columns in
+one chunk, scored in this process. Every chunk has at
+least 2 columns, as \code{viper()} needs.}
 }
 \value{
 The NES matrix, regulators x samples, in the column order of
@@ -35,8 +35,14 @@ make it scale:
 network's NES into one regulators x samples x networks array;
 \item with \code{method = "none"} each column is scored on its own, so the columns
 are split into chunks of at most \code{chunk_size}, scored by \code{cores} forked
-workers. The result does not depend on \code{cores} or \code{chunk_size}.
+workers.
 }
+
+The chunks depend only on the number of columns and \code{chunk_size}, so for a
+given signature, regulons and \code{chunk_size} the result is identical whatever
+\code{cores}. A different \code{chunk_size} can change the scores by floating-point
+rounding (of the order of 1e-15): \code{viper()} scores a chunk with matrix
+products whose rounding can depend on the number of columns.
 
 Each chunk is scored with one BLAS and one OpenMP thread (set with
 RhpcBLASctl), so the scores do not depend on the number of threads; a
