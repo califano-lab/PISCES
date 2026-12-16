@@ -73,7 +73,9 @@ Clusterer <- R6Class( # nolint
     #' Run Clustering
     #'
     #' This method performs PCA, UMAP, neighbor finding, and clustering on the
-    #' Seurat object.
+    #' Seurat object. The sign of each principal component is fixed with
+    #' [orient_pca()], so that the silhouette scores do not depend on the
+    #' arbitrary signs the PCA returns.
     #'
     #' @return The Seurat object with clustering results.
     run_clustering = function() {
@@ -84,6 +86,9 @@ Clusterer <- R6Class( # nolint
       self$seurat_obj <-
         RunPCA(self$seurat_obj, features = features, npcs = npcs,
                verbose = self$verbose)
+      # Fix the PCs' arbitrary signs, on which the silhouette distance
+      # depends (see orient_pca()).
+      self$seurat_obj <- orient_pca(self$seurat_obj, "pca")
       # PCA can return fewer components than requested; use only the
       # components that exist.
       self$dims <- self$dims[self$dims <= ncol(Embeddings(self$seurat_obj, "pca"))]

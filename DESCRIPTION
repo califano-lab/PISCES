@@ -69,6 +69,7 @@ Collate:
     'integrator.R'
     'loader.R'
     'metacell_generator.R'
+    'pca.R'
     'plotter.R'
     'preprocessor.R'
     'regulator_files.R'

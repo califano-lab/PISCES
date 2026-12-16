@@ -105,7 +105,9 @@ the silhouette subsampling.
 Run Clustering
 
 This method performs PCA, UMAP, neighbor finding, and clustering on the
-Seurat object.
+Seurat object. The sign of each principal component is fixed with
+\code{\link[=orient_pca]{orient_pca()}}, so that the silhouette scores do not depend on the
+arbitrary signs the PCA returns.
 \subsection{Usage}{
 \if{html}{\out{<div class="r">}}\preformatted{Clusterer$run_clustering()}\if{html}{\out{</div>}}
 }

@@ -39,7 +39,7 @@ NULL
 #'   PrepSCTIntegration Read10X RenameCells RunPCA RunUMAP SCTransform
 #'   ScaleData SelectIntegrationFeatures VariableFeatures VariableFeatures<-
 #'   VlnPlot
-#' @importFrom SeuratObject JoinLayers LayerData Layers
+#' @importFrom SeuratObject JoinLayers LayerData Layers Loadings
 #' @importFrom SingleR SingleR
 #' @importFrom stats as.dist cor quantile sd setNames
 #' @importFrom utils head read.csv read.delim read.table tail write.csv
