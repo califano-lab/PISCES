@@ -179,7 +179,7 @@ components are fixed (`orient_pca()`), so silhouette scores do not depend on
 the arbitrary signs a PCA returns. ARACNe3 run with more than one thread is
 not bit-reproducible for a given seed. When networks must be reproduced
 exactly, set `aracne_threads = 1` in `Runner$new()`: every ARACNe3 run then
-uses one thread, and `threads` runs execute at once.
+uses one thread, and `min(threads, number of runs)` runs execute at once.
 
 ```{r reproducible, eval = FALSE}
 runner <- Runner$new(metacells, base_output_path, aracne_binary_path,

@@ -47,6 +47,26 @@ the classes call these same functions:
 
 ## Other changes
 
+* With `viper_chunk_size = NULL` (`chunk_size = NULL` in `run_metaviper()`),
+  all cells are scored in one chunk; previously there was one chunk per
+  worker, so the scores depended (by floating-point rounding) on
+  `viper_cores`. The chunks now depend only on the number of cells and the
+  chunk size, so for a given chunk size the scores are identical whatever
+  the number of workers. The default (2,000 cells) is unchanged.
+* `run_metaviper()` checks that each regulon is a valid VIPER regulon and
+  says which one is not.
+* `Runner$aracne_jobs` is `NULL` when `aracne_threads` is given.
+* `Runner$run_viper()` stops with a clear error when networks set in
+  `aracne_files` sit in folders of the same name, since the folder names
+  identify the regulons (1.0.0 returned regulons with duplicate names).
+* `Clusterer$calc_silhouette_scores()` ignores, with a warning, resolutions
+  whose mean silhouette score is undefined, and stops if no resolution has
+  one (1.0.0 returned an empty `best_resolution`).
+* A silhouette subsample in which every cell is its own cluster scores `NA`
+  (ignored in the mean) instead of stopping with an error.
+* The message that a network's mode of regulation comes from the signature
+  is shown only for networks that are used.
+* Errors about whole-number arguments no longer show the internal call.
 * The example workflow no longer runs a PCA on the VIPER assay before the
   Clusterer, which computes its own.
 * The documentation of `Clusterer$calc_silhouette_scores()` now states that

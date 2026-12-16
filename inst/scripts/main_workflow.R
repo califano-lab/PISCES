@@ -219,7 +219,7 @@ runner <- Runner$new(
   #' @todo set threads to the cores available; aracne_jobs ARACNe3 runs are
   #' executed at once (threads are split between them). For bit-reproducible
   #' networks, replace aracne_jobs with aracne_threads = 1: one thread per
-  #' ARACNe3 run, with `threads` runs at once.
+  #' ARACNe3 run, with min(threads, number of runs) runs at once.
   threads = 4, seed = 42, aracne_args = "-x 10", aracne_jobs = 1,
   regulon_library = regulon_library
   #' @todo optional: curated regulons (e.g. CollecTRI as a csv with source,

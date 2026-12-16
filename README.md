@@ -175,7 +175,7 @@ conda activate r-env
 Rscript install_extra.R
 ```
 
-The R packages then match the tested versions exactly, and so does the BLAS library (OpenBLAS 0.3.28, pthreads build); conda can still choose different builds of other system libraries. For a fixed environment, use the container below.
+The R packages then match the tested versions exactly. OpenBLAS is pinned to the tested build (0.3.28, pthreads), and the `libblas` wrapper is constrained to its OpenBLAS variant; conda can still choose different builds of other system libraries. For a fixed environment, use the container below.
 
 ### Container
 
@@ -201,7 +201,7 @@ apptainer exec --bind /path/to/project PISCES.sif Rscript /path/to/project/my_wo
 
 Preprocessing downloads the Blueprint/ENCODE reference (`celldex`, via ExperimentHub) on first use. On compute nodes without internet access, run `celldex::BlueprintEncodeData()` once on a machine that has it, with `EXPERIMENT_HUB_CACHE` set to a writable shared directory, and set the same `EXPERIMENT_HUB_CACHE` when running the workflow.
 
-ARACNe3 run with more than one thread is not bit-reproducible for a given seed. When networks must be reproduced exactly, set `aracne_threads = 1` in `Runner$new()`: every ARACNe3 run then uses one thread, and `threads` runs execute at once, so the networks are bit-reproducible for a given seed.
+ARACNe3 run with more than one thread is not bit-reproducible for a given seed. When networks must be reproduced exactly, set `aracne_threads = 1` in `Runner$new()`: every ARACNe3 run then uses one thread, and `min(threads, number of runs)` runs execute at once, so the networks are bit-reproducible for a given seed.
 
 [Back to Table of Contents](#table-of-contents)
 
