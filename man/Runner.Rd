@@ -29,6 +29,11 @@ runner <- Runner$new(metacells, "out", "/path/to/ARACNe3_app_release",
                      "out/viper_results", threads = 4)
 runner$run_aracne()
 nes <- runner$run_viper()
+
+# Bit-reproducible networks: one thread per ARACNe3 run, 4 runs at a time
+runner <- Runner$new(metacells, "out", "/path/to/ARACNe3_app_release",
+                     "out/aracne_results", regulator_files(), integrated,
+                     "out/viper_results", threads = 4, aracne_threads = 1)
 }
 }
 \section{Public fields}{
@@ -53,8 +58,9 @@ and \code{-} are replaced by \verb{_} (they name the run files).}
 \item{\code{viper_output_path}}{The path to save VIPER output files.}
 
 \item{\code{threads}}{Number of threads: split between the concurrent ARACNe3
-runs (\code{aracne_jobs}); also caps the regulon-building
-workers (at most 8) and sets the \code{viper_cores} default.}
+runs (see \code{aracne_jobs} and \code{aracne_threads}); also caps
+the regulon-building workers (at most 8) and sets the
+\code{viper_cores} default.}
 
 \item{\code{seed}}{ARACNe3 seed (a whole number up to 2^31 - 1). A run retried
 after an ARACNe3 abort uses seed + attempt - 1.}
@@ -69,14 +75,22 @@ keeps the \code{-x} in \code{aracne_args}. When set, it replaces any
 
 \item{\code{aracne_files}}{Consolidated network files written by \code{run_aracne()}.}
 
-\item{\code{aracne_jobs}}{ARACNe3 runs (cluster x regulator set) executed at once;
-\code{threads} is split evenly between them. Each run is
-independent, so on a many-core machine this is the
-main speed-up. ARACNe3 with more than one thread is not
-bit-reproducible for a given seed. When networks
-must be reproduced exactly, set aracne_jobs = threads,
-no larger than the number of ARACNe3 runs, so that
-each run gets one thread.}
+\item{\code{aracne_jobs}}{ARACNe3 runs (cluster x regulator set) executed at once
+when \code{aracne_threads} is NULL (default 1); \code{threads} is
+split evenly between them (\code{floor(threads / jobs)}
+threads per run, where jobs is \code{aracne_jobs} capped by
+the number of runs and by \code{threads}). Each run is
+independent, so on a many-core machine this is the main
+speed-up. NULL when \code{aracne_threads} is set; giving both
+is an error.}
+
+\item{\code{aracne_threads}}{Threads of every ARACNe3 run, or NULL (default) to
+split \code{threads} between \code{aracne_jobs} runs. When set,
+every run uses exactly this many threads, and
+\code{floor(threads / aracne_threads)} runs (at most the
+number of runs) execute at once. ARACNe3 with more than
+one thread is not bit-reproducible for a given seed:
+\code{aracne_threads = 1} gives bit-reproducible networks.}
 
 \item{\code{extra_regulons}}{Optional curated regulons: a data frame or a
 .csv/.tsv path with columns source (or tf), target and
@@ -145,10 +159,11 @@ Initialize the Runner Class
   viper_cores = min(threads, 8),
   viper_chunk_size = 2000,
   regulon_library = NULL,
-  aracne_jobs = 1,
+  aracne_jobs = NULL,
   extra_regulons = NULL,
   extra_regulons_mode = c("separate", "merge"),
-  num_subnets = NULL
+  num_subnets = NULL,
+  aracne_threads = NULL
 )}\if{html}{\out{</div>}}
 }
 
@@ -182,13 +197,17 @@ reproducibility.}
 
 \item{\code{regulon_library}}{Precomputed regulon files (see field docs).}
 
-\item{\code{aracne_jobs}}{Concurrent ARACNe3 runs (see field docs).}
+\item{\code{aracne_jobs}}{Concurrent ARACNe3 runs (see field docs); NULL
+(default) means 1 unless \code{aracne_threads} is
+set. Give it or \code{aracne_threads}, not both.}
 
 \item{\code{extra_regulons}}{Optional curated regulons (see field docs).}
 
 \item{\code{extra_regulons_mode}}{"separate" or "merge" (see field docs).}
 
 \item{\code{num_subnets}}{ARACNe3 subnetworks, \code{-x} (see field docs).}
+
+\item{\code{aracne_threads}}{Threads per ARACNe3 run (see field docs).}
 }
 \if{html}{\out{</div>}}
 }

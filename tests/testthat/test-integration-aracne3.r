@@ -7,7 +7,7 @@
 
 sim <- suppressWarnings(simulate_seurat())
 
-run_real_pipeline <- function(mats, num_subnets = 1) {
+run_real_pipeline <- function(mats, num_subnets = 1, threads = 2, aracne_threads = NULL) {
   root <- tempfile("pipeline_")
   dirs <- file.path(root, c("out", "out/aracne_results", "out/viper_results"))
   for (d in dirs) dir.create(d, recursive = TRUE)
@@ -15,7 +15,8 @@ run_real_pipeline <- function(mats, num_subnets = 1) {
   writeLines(sim$regulators, reg_file)
   runner <- Runner$new(mats, dirs[1], aracne3_binary(), dirs[2],
                        list(tfs = reg_file), sim$seurat_obj, dirs[3],
-                       threads = 2, seed = 42, num_subnets = num_subnets)
+                       threads = threads, seed = 42, num_subnets = num_subnets,
+                       aracne_threads = aracne_threads)
   capture.output(runner$run_aracne())
   runner
 }
@@ -77,4 +78,18 @@ test_that("the full ARACNe3 -> VIPER pipeline runs", {
   expect_equal(colnames(nes), colnames(sim$seurat_obj))
   expect_true(all(rownames(nes) %in% sim$regulators))
   expect_true(all(is.finite(nes)))
+})
+
+test_that("with aracne_threads = 1 the networks are bit-identical, however many runs execute at once", {
+  skip_if(aracne3_binary() == "", "ARACNE3_BIN is not set")
+  # R CMD check allows at most 2 cores, so compare 1 and 2 runs at a time.
+  one <- run_real_pipeline(mats, num_subnets = 2, threads = 1, aracne_threads = 1)
+  two <- run_real_pipeline(mats, num_subnets = 2, threads = 2, aracne_threads = 1)
+  expect_length(two$aracne_files, length(mats))
+  for (k in seq_along(mats)) {
+    expect_identical(unname(tools::md5sum(one$aracne_files[k])), unname(tools::md5sum(two$aracne_files[k])))
+    log <- readLines(file.path(dirname(two$aracne_files[k]),
+                               paste0("log_", basename(dirname(two$aracne_files[k])), ".txt")), n = 1)
+    expect_match(log, "--threads 1 ", fixed = TRUE)
+  }
 })

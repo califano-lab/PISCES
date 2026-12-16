@@ -431,6 +431,76 @@ test_that("a dead parallel worker stops the run; missing sample ids are rejected
 })
 
 # ---------------------------------------------------------------------------
+# ARACNe3 threads per run (aracne_threads)
+# ---------------------------------------------------------------------------
+test_that("the ARACNe3 schedule: threads split between aracne_jobs runs, or aracne_threads each", {
+  s <- function(...) aracne_schedule(...)
+  # aracne_threads NULL: the 1.0.0 split
+  expect_identical(s(16, 12, 16), c(jobs = 12L, threads_per_run = 1L))
+  expect_identical(s(16, 12, 1), c(jobs = 1L, threads_per_run = 16L))
+  expect_identical(s(16, 12, 4), c(jobs = 4L, threads_per_run = 4L))
+  expect_identical(s(16, 3, 8), c(jobs = 3L, threads_per_run = 5L))    # capped by the runs
+  expect_identical(s(4, 12, 8), c(jobs = 4L, threads_per_run = 1L))    # capped by the threads
+  expect_identical(s(7, 12, 2), c(jobs = 2L, threads_per_run = 3L))
+  # aracne_threads set: exactly that many threads per run (aracne_jobs is NULL)
+  expect_identical(s(16, 12, NULL, 1), c(jobs = 12L, threads_per_run = 1L))
+  expect_identical(s(16, 40, NULL, 1), c(jobs = 16L, threads_per_run = 1L))
+  expect_identical(s(16, 40, NULL, 4), c(jobs = 4L, threads_per_run = 4L))
+  expect_identical(s(17, 40, NULL, 4), c(jobs = 4L, threads_per_run = 4L))
+  expect_identical(s(16, 2, NULL, 3), c(jobs = 2L, threads_per_run = 3L))
+  expect_identical(s(4, 12, NULL, 4), c(jobs = 1L, threads_per_run = 4L))
+  # every combination: never more threads in use than `threads`, never more jobs than runs
+  for (threads in 1:9) for (n_runs in 1:6) for (jobs in 1:9) {
+    p <- s(threads, n_runs, jobs)
+    expect_lte(p[["jobs"]], min(n_runs, threads))
+    expect_lte(p[["jobs"]] * p[["threads_per_run"]], threads)
+    for (per in seq_len(threads)) {
+      p <- s(threads, n_runs, NULL, per)
+      expect_identical(p[["threads_per_run"]], per)
+      expect_identical(p[["jobs"]], as.integer(min(floor(threads / per), n_runs)))
+    }
+  }
+})
+
+test_that("aracne_threads is validated, and cannot be combined with aracne_jobs", {
+  new_runner <- function(...) Runner$new(list(), tempdir(), "", tempdir(), list(), NULL, tempdir(), ...)
+  r <- new_runner(threads = 4)
+  expect_null(r$aracne_threads)
+  expect_identical(r$aracne_jobs, 1)                      # the default, as before
+  expect_identical(new_runner(threads = 4, aracne_jobs = 3)$aracne_jobs, 3)
+  r <- new_runner(threads = 4, aracne_threads = 2)
+  expect_identical(r$aracne_threads, 2)
+  expect_null(r$aracne_jobs)
+  expect_error(new_runner(threads = 4, aracne_jobs = 4, aracne_threads = 1), "not both")
+  expect_error(new_runner(threads = 4, aracne_jobs = 1, aracne_threads = 1), "not both")
+  expect_error(new_runner(threads = 4, aracne_jobs = 0), "aracne_jobs")
+  for (bad in list(0, -1, 1.5, NA, "1", c(1, 2), Inf)) {
+    expect_error(new_runner(threads = 4, aracne_threads = bad), "aracne_threads")
+  }
+  expect_error(new_runner(threads = 4, aracne_threads = 5), "must not exceed `threads`")
+})
+
+test_that("with aracne_threads, every ARACNe3 run gets exactly that many threads; the log reports them", {
+  bin <- fake_aracne(tempfile("bin_"))
+  root <- tempfile("runner_"); dirs <- file.path(root, c("out", "out/aracne_results", "out/viper_results"))
+  for (d in dirs) dir.create(d, recursive = TRUE)
+  reg_file <- file.path(root, "tfs.txt"); writeLines(sim$regulators, reg_file)
+  r <- Runner$new(sim_mats, dirs[1], bin, dirs[2], list(tfs = reg_file), sim$seurat_obj, dirs[3],
+                  threads = 2, aracne_threads = 1)
+  n <- length(sim_mats)
+  expect_message(r$run_aracne(), sprintf("ARACNe3: %d runs?, %d at a time, 1 thread per run", n, min(2, n)))
+  calls <- read_calls(bin)
+  expect_length(calls, n)
+  expect_true(all(grepl("--threads 1 --seed 42", calls)))
+  # without aracne_threads, aracne_jobs = 1 gives one run at a time with all threads (unchanged)
+  bin <- fake_aracne(tempfile("bin_"))
+  r <- Runner$new(sim_mats, dirs[1], bin, dirs[2], list(tfs = reg_file), sim$seurat_obj, dirs[3],
+                  threads = 2, aracne_jobs = 1)
+  expect_message(r$run_aracne(), sprintf("ARACNe3: %d runs?, 1 at a time, 2 threads per run", n))
+  expect_true(all(grepl("--threads 2 --seed 42", read_calls(bin))))
+})
+
+# ---------------------------------------------------------------------------
 # The public functions give exactly what the Runner computes
 # ---------------------------------------------------------------------------
 test_that("write_aracne_input() writes the Runner's ARACNe3 input files", {
