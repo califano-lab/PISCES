@@ -14,3 +14,4 @@
 ^\.vscode$
 ^logs$
 ^\.ARACNe3_cached$
+^CITATION\.cff$

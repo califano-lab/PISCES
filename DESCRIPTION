@@ -4,7 +4,8 @@ Title: Protein Activity Inference for Single-Cell RNA-Seq Data
 Version: 1.0.1
 Authors@R:
     person("Luka", "Jovanovic", , "lj2642@columbia.edu",
-           role = c("aut", "cre"))
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0009-0000-1692-1523"))
 Description: A pipeline that infers regulator protein activity in single
     cells. It loads 10x Genomics or RDS count data into 'Seurat' objects,
     filters and normalizes cells with 'SCTransform', annotates them with
