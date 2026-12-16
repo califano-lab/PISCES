@@ -192,7 +192,11 @@ MetacellGenerator <- R6Class( # nolint
           tryCatch(private$cell_depth(depth_col),
                    error = function(e) rep(NA_real_, ncol(self$seurat_obj)))
         clustering <- as.character(self$seurat_obj@meta.data[[group_by]])
-        clust_table <- table(clustering)
+        # Groups are processed, and draw their seed cells from the RNG, in
+        # this order: sort the names in the C locale (method = "radix"), so
+        # the metacells do not depend on the session's locale.
+        clust_table <- table(factor(clustering,
+                                    levels = sort(unique(clustering), method = "radix")))
         n_cells <- as.numeric(clust_table)
         names(n_cells) <- names(clust_table)
         mean_depth <- tapply(depth, clustering, mean)[names(clust_table)]

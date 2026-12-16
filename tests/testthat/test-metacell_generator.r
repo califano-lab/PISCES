@@ -363,3 +363,29 @@ test_that("lineage_all falls back to the all-cells network; a missing label colu
   expect_named(res, "all")
   expect_error(gen(obj)$generate_network_groups(label_col = "no_labels"), "no_labels")
 })
+
+test_that("groups are processed in C-locale order, so metacells do not depend on the session's locale", {
+  set.seed(2)
+  g <- 150
+  counts <- matrix(rpois(g * 480, 3), g, 480,
+                   dimnames = list(paste0("g", seq_len(g)), paste0("c", seq_len(480))))
+  obj <- suppressWarnings(CreateSeuratObject(counts = as(counts, "CsparseMatrix")))
+  obj[["SCT"]] <- CreateAssayObject(counts = as(counts, "CsparseMatrix"))
+  # names whose order differs between the C locale and natural-language collations
+  obj$seurat_clusters <- rep(c("b cells", "B_2", "a-3", "A4"), each = 120)
+  run <- function() {
+    gen <- MetacellGenerator$new(obj, tempfile("mc_"), seed = 42)
+    mats <- suppressMessages(gen$generate_metacell_matrices(num_neighbors = 2, min_metacells = 10,
+                                                            sub_size = 30))
+    list(mats = mats, order = gen$summary$group)
+  }
+  ref <- run()
+  expect_identical(ref$order, c("A4", "B_2", "a-3", "b cells"))
+  expect_identical(names(ref$mats), ref$order)
+  old <- Sys.getlocale("LC_COLLATE")
+  on.exit(Sys.setlocale("LC_COLLATE", old), add = TRUE)
+  for (loc in c("C", "en_US.UTF-8", "en_US.utf8", "de_DE.UTF-8")) {
+    if (identical(suppressWarnings(Sys.setlocale("LC_COLLATE", loc)), "")) next
+    expect_identical(run(), ref)
+  }
+})
