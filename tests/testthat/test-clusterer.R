@@ -9,7 +9,7 @@ toy_activity <- function(n = 45, genes = 120, seed = 1) {
   m[1:30, grp != 1] <- m[1:30, grp != 1] + 3          # r1-r30 higher in groups 2 and 3
   m[31:60, grp == 1] <- m[31:60, grp == 1] + 3        # r31-r60 higher in group 1
   o <- CreateSeuratObject(as(abs(m) * 10, "CsparseMatrix"))
-  o[["VIPER"]] <- CreateAssayObject(data = as(m, "CsparseMatrix"))
+  suppressWarnings(o[["VIPER"]] <- CreateAssayObject(data = as(m, "CsparseMatrix")))
   DefaultAssay(o) <- "VIPER"
   o <- SetAssayData(o, assay = "VIPER", layer = "scale.data", new.data = m)
   VariableFeatures(o) <- rownames(m)

@@ -82,7 +82,7 @@ test_that("the signature is z-scored within each sample", {
   m <- matrix(rpois(60 * 10, 3), 60, 10, dimnames = list(paste0("g", 1:60), paste0("c", 1:10)))
   m[1, 1:5] <- 2   # constant within sample a
   o <- CreateSeuratObject(as(m, "CsparseMatrix"))
-  o[["SCT"]] <- CreateAssayObject(data = as(log1p(m), "CsparseMatrix"))
+  suppressWarnings(o[["SCT"]] <- CreateAssayObject(data = as(log1p(m), "CsparseMatrix")))
   o$id <- rep(c("a", "b"), each = 5)
   expect_warning(s <- priv()$build_signature(o), "fewer than 10 cells")
   expect_equal(unname(s["g1", 1:5]), rep(0, 5))
@@ -98,7 +98,7 @@ test_that("run_viper scores with a precomputed regulon library", {
   for (i in 1:2) saveRDS(d$regs[[i]], files[i])
   counts <- matrix(rpois(300 * 8, 5), 300, 8, dimnames = dimnames(d$sig))
   o <- CreateSeuratObject(as(counts, "CsparseMatrix"))
-  o[["SCT"]] <- CreateAssayObject(data = as(log1p(counts), "CsparseMatrix"))
+  suppressWarnings(o[["SCT"]] <- CreateAssayObject(data = as(log1p(counts), "CsparseMatrix")))
   out <- file.path(tempdir(), "viper_lib")
   r <- Runner$new(list(), tempdir(), "", tempdir(), list(), o, out, threads = 1,
                   regulon_library = files)
