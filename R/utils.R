@@ -77,12 +77,7 @@ Utils <- R6Class( # nolint
     #'
     #' @return        A distance matrix.
     compute_distance_matrix = function(dat_mat) {
-      if (!is.matrix(dat_mat)) {
-        dat_mat <- as.matrix(dat_mat)
-      }
-
-      dist_mat <- as.dist(1 - cor(dat_mat, method = "pearson"))
-      return(dist_mat)
+      pearson_distance(dat_mat)
     },
 
     #' @description
@@ -117,11 +112,7 @@ Utils <- R6Class( # nolint
     #'
     #' @return None.
     check_whole_number = function(value, name, minimum = 1) {
-      if (!is.numeric(value) || length(value) != 1 || !is.finite(value) ||
-            value != round(value) || value < minimum) {
-        stop(sprintf("`%s` must be a single whole number >= %d.",
-                     name, minimum))
-      }
+      check_whole_number(value, name, minimum)
     },
 
     #' @description
@@ -146,3 +137,49 @@ Utils <- R6Class( # nolint
   #############################################################################
   private = list()
 )
+
+# Internal helpers shared by the classes and the exported functions. Each is
+# the only implementation of what it does.
+
+# 1 - Pearson Correlation Between Columns
+#
+# @param x A numeric matrix (or an object `as.matrix()` turns into one),
+#          variables x samples.
+#
+# @return  A `dist` object over the columns of `x`.
+pearson_distance <- function(x) {
+  if (!is.matrix(x)) x <- as.matrix(x)
+  as.dist(1 - cor(x, method = "pearson"))
+}
+
+# Stop Unless a Value Is a Single Whole Number >= `minimum`
+check_whole_number <- function(value, name, minimum = 1) {
+  if (!is.numeric(value) || length(value) != 1 || !is.finite(value) ||
+        value != round(value) || value < minimum) {
+    stop(sprintf("`%s` must be a single whole number >= %d.", name, minimum),
+         call. = FALSE)
+  }
+}
+
+# Seed the RNG and Return a Function That Undoes It
+#
+# Sets the seed and returns a function that restores the previous
+# `.Random.seed` (or removes it if there was none), so that seeding has no
+# side effect on the caller's later draws.
+#
+# @param seed The seed to set.
+#
+# @return     A function with no arguments that restores the RNG state.
+seed_rng <- function(seed) {
+  global <- globalenv()
+  had_seed <- exists(".Random.seed", envir = global, inherits = FALSE)
+  old_seed <- if (had_seed) get(".Random.seed", envir = global) else NULL
+  set.seed(seed)
+  function() {
+    if (had_seed) {
+      assign(".Random.seed", old_seed, envir = global)
+    } else if (exists(".Random.seed", envir = global, inherits = FALSE)) {
+      rm(".Random.seed", envir = global)
+    }
+  }
+}
