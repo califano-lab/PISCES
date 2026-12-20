@@ -28,8 +28,9 @@
 #' @field regulator_files A named list of paths to regulator files.
 #' @field seurat_obj A Seurat object with an SCT assay.
 #' @field viper_output_path The path to save VIPER output files.
-#' @field threads Number of threads: split between the concurrent ARACNe3
-#'                    runs (see `aracne_jobs` and `aracne_threads`); also caps
+#' @field threads Number of threads: shared by the concurrent ARACNe3 runs
+#'                    (by default up to `threads` runs of one thread each; see
+#'                    `aracne_threads` and `aracne_jobs`); also caps
 #'                    the regulon-building workers (at most 8) and sets the
 #'                    `viper_cores` default.
 #' @field seed ARACNe3 seed (a whole number up to 2^31 - 1). A run retried
@@ -41,21 +42,23 @@
 #'                    keeps the `-x` in `aracne_args`. When set, it replaces any
 #'                    `-x` there.
 #' @field aracne_files Consolidated network files written by `run_aracne()`.
-#' @field aracne_jobs ARACNe3 runs (cluster x regulator set) executed at once
-#'                    when `aracne_threads` is NULL (default 1); `threads` is
-#'                    split evenly between them (`floor(threads / jobs)`
-#'                    threads per run, where jobs is `aracne_jobs` capped by
-#'                    the number of runs and by `threads`). Each run is
-#'                    independent, so on a many-core machine this is the main
-#'                    speed-up. NULL when `aracne_threads` is set; giving both
-#'                    is an error.
-#' @field aracne_threads Threads of every ARACNe3 run, or NULL (default) to
-#'                    split `threads` between `aracne_jobs` runs. When set,
-#'                    every run uses exactly this many threads, and
+#' @field aracne_jobs ARACNe3 runs (cluster x regulator set) executed at once,
+#'                    with `threads` split evenly between them
+#'                    (`floor(threads / jobs)` threads per run, where jobs is
+#'                    `aracne_jobs` capped by the number of runs and by
+#'                    `threads`). NULL unless given (the default is one thread
+#'                    per run; see `aracne_threads`); giving both is an error.
+#'                    Runs with more than one thread are faster, but their
+#'                    networks are not reproducible.
+#' @field aracne_threads Threads of every ARACNe3 run: 1 (default) unless
+#'                    `aracne_jobs` is given, in which case it is NULL. Every
+#'                    run uses exactly this many threads, and
 #'                    `floor(threads / aracne_threads)` runs (at most the
-#'                    number of runs) execute at once. ARACNe3 with more than
-#'                    one thread is not bit-reproducible for a given seed:
-#'                    `aracne_threads = 1` gives bit-reproducible networks.
+#'                    number of runs) execute at once, so by default up to
+#'                    `threads` runs execute at once. With one thread per run,
+#'                    ARACNe3 gives identical networks for a given seed,
+#'                    however many runs execute at once; more threads per run
+#'                    are faster but not reproducible.
 #' @field extra_regulons Optional curated regulons: a data frame or a
 #'                    .csv/.tsv path with columns source (or tf), target and
 #'                    optionally weight (its sign is the mode of regulation),
@@ -96,13 +99,16 @@
 #' runner <- Runner$new(metacells, "out", "/path/to/ARACNe3_app_release",
 #'                      "out/aracne_results", regulator_files(), integrated,
 #'                      "out/viper_results", threads = 4)
+#' # One thread per ARACNe3 run (default), 4 runs at a time: identical
+#' # networks for a given seed
 #' runner$run_aracne()
 #' nes <- runner$run_viper()
 #'
-#' # Bit-reproducible networks: one thread per ARACNe3 run, 4 runs at a time
+#' # Faster runs, but networks that can differ between repeated runs: two
+#' # threads per ARACNe3 run, 2 runs at a time
 #' runner <- Runner$new(metacells, "out", "/path/to/ARACNe3_app_release",
 #'                      "out/aracne_results", regulator_files(), integrated,
-#'                      "out/viper_results", threads = 4, aracne_threads = 1)
+#'                      "out/viper_results", threads = 4, aracne_threads = 2)
 #' }
 #' @export
 Runner <- R6Class( # nolint
@@ -146,13 +152,16 @@ Runner <- R6Class( # nolint
     #' @param viper_cores        Parallel VIPER workers (see field docs).
     #' @param viper_chunk_size   Cells per VIPER task (see field docs).
     #' @param regulon_library    Precomputed regulon files (see field docs).
-    #' @param aracne_jobs        Concurrent ARACNe3 runs (see field docs); NULL
-    #'                           (default) means 1 unless `aracne_threads` is
-    #'                           set. Give it or `aracne_threads`, not both.
+    #' @param aracne_jobs        Concurrent ARACNe3 runs, with `threads` split
+    #'                           between them (see field docs); NULL (default)
+    #'                           means one thread per run (`aracne_threads`).
+    #'                           Give it or `aracne_threads`, not both.
     #' @param extra_regulons     Optional curated regulons (see field docs).
     #' @param extra_regulons_mode "separate" or "merge" (see field docs).
     #' @param num_subnets        ARACNe3 subnetworks, `-x` (see field docs).
-    #' @param aracne_threads     Threads per ARACNe3 run (see field docs).
+    #' @param aracne_threads     Threads per ARACNe3 run (see field docs); NULL
+    #'                           (default) means 1 unless `aracne_jobs` is
+    #'                           given.
     initialize = function(metacell_mat, base_output_path, aracne_binary_path,
                           aracne_output_path, regulator_files, seurat_obj,
                           viper_output_path, threads = 4, seed = 42,
@@ -173,8 +182,10 @@ Runner <- R6Class( # nolint
         stop("Give `aracne_jobs` or `aracne_threads`, not both: with `aracne_threads`, ",
              "floor(threads / aracne_threads) ARACNe3 runs execute at once.")
       }
+      # Default: one thread per ARACNe3 run, which gives identical networks
+      # for a given seed.
+      if (is.null(aracne_jobs) && is.null(aracne_threads)) aracne_threads <- 1
       if (is.null(aracne_threads)) {
-        if (is.null(aracne_jobs)) aracne_jobs <- 1
         self$utils$check_whole_number(aracne_jobs, "aracne_jobs")
       } else {
         self$utils$check_whole_number(aracne_threads, "aracne_threads")

@@ -497,9 +497,11 @@ test_that("the ARACNe3 schedule: threads split between aracne_jobs runs, or arac
 test_that("aracne_threads is validated, and cannot be combined with aracne_jobs", {
   new_runner <- function(...) Runner$new(list(), tempdir(), "", tempdir(), list(), NULL, tempdir(), ...)
   r <- new_runner(threads = 4)
+  expect_identical(r$aracne_threads, 1)                   # the default: one thread per run
+  expect_null(r$aracne_jobs)
+  r <- new_runner(threads = 4, aracne_jobs = 3)
+  expect_identical(r$aracne_jobs, 3)
   expect_null(r$aracne_threads)
-  expect_identical(r$aracne_jobs, 1)                      # the default, as before
-  expect_identical(new_runner(threads = 4, aracne_jobs = 3)$aracne_jobs, 3)
   r <- new_runner(threads = 4, aracne_threads = 2)
   expect_identical(r$aracne_threads, 2)
   expect_null(r$aracne_jobs)
@@ -531,6 +533,25 @@ test_that("with aracne_threads, every ARACNe3 run gets exactly that many threads
                   threads = 2, aracne_jobs = 1)
   expect_message(r$run_aracne(), sprintf("ARACNe3: %d runs?, 1 at a time, 2 threads per run", n))
   expect_true(all(grepl("--threads 2 --seed 42", read_calls(bin))))
+})
+
+test_that("by default every ARACNe3 run uses one thread, with up to `threads` runs at once", {
+  bin <- fake_aracne(tempfile("bin_"))
+  root <- tempfile("runner_")
+  dirs <- file.path(root, c("out", "out/aracne_results", "out/viper_results"))
+  for (d in dirs) dir.create(d, recursive = TRUE)
+  reg_file <- file.path(root, "tfs.txt"); writeLines(sim$regulators, reg_file)
+  r <- Runner$new(sim_mats, dirs[1], bin, dirs[2], list(tfs = reg_file), sim$seurat_obj, dirs[3],
+                  threads = 2)
+  n <- length(sim_mats)
+  expect_message(r$run_aracne(), sprintf("ARACNe3: %d runs?, %d at a time, 1 thread per run", n, min(2, n)))
+  calls <- read_calls(bin)
+  expect_length(calls, n)
+  expect_true(all(grepl("--threads 1 --seed 42", calls)))
+  # the package default threads = 4 gives 4 runs of one thread each
+  expect_identical(aracne_schedule(4, 12, NULL, Runner$new(list(), tempdir(), "", tempdir(), list(),
+                                                           NULL, tempdir())$aracne_threads),
+                   c(jobs = 4L, threads_per_run = 1L))
 })
 
 # ---------------------------------------------------------------------------

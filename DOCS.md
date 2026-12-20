@@ -1570,12 +1570,12 @@ runner <- Runner$new(
 - `regulator_files`: a named list of regulator lists, e.g. `list(tfs = ..., cotfs = ..., sig = ..., surface = ...)`.  
 - `seurat_obj`: the Seurat object to score (SCT assay; `id` for samples).  
 - `viper_output_path`: where `viper_results.rds` (and, with `extra_regulons` in `"separate"` mode, `viper_results_curated.rds`) is written.  
-- `threads`: a whole number. It is shared by the concurrent ARACNe3 runs (see `aracne_jobs` and `aracne_threads`), caps the workers that build regulons at `min(threads, 8)`, and sets the `viper_cores` default. Defaults to `4`.  
+- `threads`: a whole number. It is shared by the concurrent ARACNe3 runs (by default up to `threads` runs of one thread each; see `aracne_threads` and `aracne_jobs`), caps the workers that build regulons at `min(threads, 8)`, and sets the `viper_cores` default. Defaults to `4`.  
 - `seed`: ARACNe3's seed only (a whole number from 0 to 2^31 - 1); it does not seed VIPER or R. A run retried after an ARACNe3 abort uses `seed + attempt - 1`. Defaults to `42`.  
 - `aracne_args`: extra ARACNe3 arguments (default `"-x 10"`: 10 subnetworks).  
 - `num_subnets`: optional number of subnetworks (`-x`); replaces any `-x` in `aracne_args`.  
-- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`; each run gets `floor(threads / concurrent runs)` threads, at least 1. `NULL` (default) means `1`, unless `aracne_threads` is given. Give `aracne_jobs` or `aracne_threads`, not both (giving both is an error).  
-- `aracne_threads`: the number of threads of every ARACNe3 run, at most `threads`, or `NULL` (default: split `threads` between `aracne_jobs` runs, as above). When set, every run uses exactly this many threads, and `floor(threads / aracne_threads)` runs (at most the number of runs) execute at once. ARACNe3 with more than one thread is not bit-reproducible for a given seed: **`aracne_threads = 1` gives bit-reproducible networks**.  
+- `aracne_jobs`: ARACNe3 runs (matrix x regulator set) executed at once, capped by the number of runs and by `threads`; each run gets `floor(threads / concurrent runs)` threads, at least 1. `NULL` (default): one thread per run (see `aracne_threads`). Give `aracne_jobs` or `aracne_threads`, not both (giving both is an error).  
+- `aracne_threads`: the number of threads of every ARACNe3 run, at most `threads`. `NULL` (default) means `1`, unless `aracne_jobs` is given (then `threads` is split between `aracne_jobs` runs, as above, and the field stays `NULL`). Every run uses exactly this many threads, and `floor(threads / aracne_threads)` runs (at most the number of runs) execute at once, so by default up to `threads` runs of one thread each. **With one thread per run, ARACNe3 gives identical networks for a given seed**, however many runs execute at once; more threads per run are faster, but the networks are not reproducible.  
 - `viper_cores`, `viper_chunk_size`: parallel VIPER workers (default `min(threads, 8)`) and the maximum number of cells per task (default 2,000; `NULL`: all cells in one chunk). For a given `viper_chunk_size` the activity is identical whatever `viper_cores`; a different `viper_chunk_size` can change it by floating-point rounding (of the order of 1e-15). Cells are scored with one BLAS thread (in the workers and in this R process, whose setting is restored afterwards).  
 - `regulon_library`: precomputed pruned regulon `.rds` files to score with instead of new networks.  
 - `extra_regulons`, `extra_regulons_mode`: optional curated regulons (e.g. CollecTRI): a data frame or `.csv`/`.tsv` path with columns `source` (or `tf`), `target` and optionally `weight` (its sign is the mode of regulation). `"separate"` (default) scores them on their own into `viper_results_curated.rds`; `"merge"` adds them to metaVIPER as one more network.
@@ -1590,7 +1590,7 @@ Validates the metacell matrices (a non-empty, uniquely named list of numeric mat
 
 `ARACNe3 -e <input> -r <regulators> -o <folder> --runid {reg}_clust-{name} --threads <t> --seed <seed> <aracne_args>`
 
-Up to `aracne_jobs` runs execute at once, with `threads` split between them, or, with `aracne_threads` set, `floor(threads / aracne_threads)` runs of `aracne_threads` threads each; a message reports the number of runs, how many execute at once and the threads per run. Each run uses its own working directory (ARACNe3 caches its null model there; the cache is removed afterwards). Only an ARACNe3 abort (exit status 134, or `std::out_of_range` in its error output) is retried, up to twice, from a fresh cache with seed `seed + attempt - 1`; the error output of each failed attempt is kept as `aracne3.attempt<i>.stderr` and a warning names the retried runs. Any other failure stops at once. The Runner stops if ARACNe3 still fails or writes no consolidated network (`consolidated-net_{reg}_clust-{name}.tsv`). Returns the network paths invisibly (also stored in `aracne_files`).
+`floor(threads / aracne_threads)` runs of `aracne_threads` threads each execute at once (by default, up to `threads` runs of one thread each), or, with `aracne_jobs` given, up to `aracne_jobs` runs with `threads` split between them; a message reports the number of runs, how many execute at once and the threads per run. Each run uses its own working directory (ARACNe3 caches its null model there; the cache is removed afterwards). Only an ARACNe3 abort (exit status 134, or `std::out_of_range` in its error output) is retried, up to twice, from a fresh cache with seed `seed + attempt - 1`; the error output of each failed attempt is kept as `aracne3.attempt<i>.stderr` and a warning names the retried runs. Any other failure stops at once. The Runner stops if ARACNe3 still fails or writes no consolidated network (`consolidated-net_{reg}_clust-{name}.tsv`). Returns the network paths invisibly (also stored in `aracne_files`).
 
 ---
 
@@ -1619,8 +1619,7 @@ runner <- Runner$new(
   regulator_files = regulator_files(),
   seurat_obj = integrated_seurat,
   viper_output_path = "/path/to/output/viper_results",
-  threads = 16, seed = 42,
-  aracne_threads = 1   # one thread per ARACNe3 run, 16 at a time: bit-reproducible networks
+  threads = 16, seed = 42   # one thread per ARACNe3 run (default), 16 at a time: identical networks for a given seed
 )
 runner$run_aracne()
 nes <- runner$run_viper()   # also saved as viper_results.rds

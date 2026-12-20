@@ -111,7 +111,7 @@ metacells <- generator$generate_network_groups(mode = "lineage_all",
 runner <- Runner$new(metacells, base_output_path, aracne_binary_path,
                      aracne_output_path, regulator_files(), integrated,
                      viper_output_path, threads = 4, seed = 42,
-                     aracne_args = "-x 10", aracne_jobs = 1)
+                     aracne_args = "-x 10")
 runner$run_aracne()
 nes <- runner$run_viper()
 ```
@@ -176,14 +176,16 @@ silhouette_scores(emb, labels, n_subsamples = 20, seed = 1)$means
 Clustering, metacell sampling and ARACNe3 are seeded (`seed` arguments of
 `Clusterer`, `MetacellGenerator` and `Runner`). The signs of the principal
 components are fixed (`orient_pca()`), so silhouette scores do not depend on
-the arbitrary signs a PCA returns. ARACNe3 run with more than one thread is
-not bit-reproducible for a given seed. When networks must be reproduced
-exactly, set `aracne_threads = 1` in `Runner$new()`: every ARACNe3 run then
-uses one thread, and `min(threads, number of runs)` runs execute at once.
+the arbitrary signs a PCA returns. By default every ARACNe3 run uses one
+thread (`aracne_threads = 1` in `Runner$new()`), and `min(threads, number of
+runs)` runs execute at once: with one thread per run, ARACNe3 gives identical
+networks for a given seed, however many runs execute at once. More threads per
+run are faster, but the networks can then differ between repeated runs.
 
 ```{r reproducible, eval = FALSE}
+# Faster but not reproducible: 4 threads per ARACNe3 run, 4 runs at a time
 runner <- Runner$new(metacells, base_output_path, aracne_binary_path,
                      aracne_output_path, regulator_files(), integrated,
                      viper_output_path, threads = 16, seed = 42,
-                     aracne_threads = 1)
+                     aracne_threads = 4)
 ```

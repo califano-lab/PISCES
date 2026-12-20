@@ -27,13 +27,16 @@ integration feature.
 runner <- Runner$new(metacells, "out", "/path/to/ARACNe3_app_release",
                      "out/aracne_results", regulator_files(), integrated,
                      "out/viper_results", threads = 4)
+# One thread per ARACNe3 run (default), 4 runs at a time: identical
+# networks for a given seed
 runner$run_aracne()
 nes <- runner$run_viper()
 
-# Bit-reproducible networks: one thread per ARACNe3 run, 4 runs at a time
+# Faster runs, but networks that can differ between repeated runs: two
+# threads per ARACNe3 run, 2 runs at a time
 runner <- Runner$new(metacells, "out", "/path/to/ARACNe3_app_release",
                      "out/aracne_results", regulator_files(), integrated,
-                     "out/viper_results", threads = 4, aracne_threads = 1)
+                     "out/viper_results", threads = 4, aracne_threads = 2)
 }
 }
 \section{Public fields}{
@@ -57,8 +60,9 @@ and \code{-} are replaced by \verb{_} (they name the run files).}
 
 \item{\code{viper_output_path}}{The path to save VIPER output files.}
 
-\item{\code{threads}}{Number of threads: split between the concurrent ARACNe3
-runs (see \code{aracne_jobs} and \code{aracne_threads}); also caps
+\item{\code{threads}}{Number of threads: shared by the concurrent ARACNe3 runs
+(by default up to \code{threads} runs of one thread each; see
+\code{aracne_threads} and \code{aracne_jobs}); also caps
 the regulon-building workers (at most 8) and sets the
 \code{viper_cores} default.}
 
@@ -75,22 +79,24 @@ keeps the \code{-x} in \code{aracne_args}. When set, it replaces any
 
 \item{\code{aracne_files}}{Consolidated network files written by \code{run_aracne()}.}
 
-\item{\code{aracne_jobs}}{ARACNe3 runs (cluster x regulator set) executed at once
-when \code{aracne_threads} is NULL (default 1); \code{threads} is
-split evenly between them (\code{floor(threads / jobs)}
-threads per run, where jobs is \code{aracne_jobs} capped by
-the number of runs and by \code{threads}). Each run is
-independent, so on a many-core machine this is the main
-speed-up. NULL when \code{aracne_threads} is set; giving both
-is an error.}
+\item{\code{aracne_jobs}}{ARACNe3 runs (cluster x regulator set) executed at once,
+with \code{threads} split evenly between them
+(\code{floor(threads / jobs)} threads per run, where jobs is
+\code{aracne_jobs} capped by the number of runs and by
+\code{threads}). NULL unless given (the default is one thread
+per run; see \code{aracne_threads}); giving both is an error.
+Runs with more than one thread are faster, but their
+networks are not reproducible.}
 
-\item{\code{aracne_threads}}{Threads of every ARACNe3 run, or NULL (default) to
-split \code{threads} between \code{aracne_jobs} runs. When set,
-every run uses exactly this many threads, and
+\item{\code{aracne_threads}}{Threads of every ARACNe3 run: 1 (default) unless
+\code{aracne_jobs} is given, in which case it is NULL. Every
+run uses exactly this many threads, and
 \code{floor(threads / aracne_threads)} runs (at most the
-number of runs) execute at once. ARACNe3 with more than
-one thread is not bit-reproducible for a given seed:
-\code{aracne_threads = 1} gives bit-reproducible networks.}
+number of runs) execute at once, so by default up to
+\code{threads} runs execute at once. With one thread per run,
+ARACNe3 gives identical networks for a given seed,
+however many runs execute at once; more threads per run
+are faster but not reproducible.}
 
 \item{\code{extra_regulons}}{Optional curated regulons: a data frame or a
 .csv/.tsv path with columns source (or tf), target and
@@ -200,9 +206,10 @@ reproducibility.}
 
 \item{\code{regulon_library}}{Precomputed regulon files (see field docs).}
 
-\item{\code{aracne_jobs}}{Concurrent ARACNe3 runs (see field docs); NULL
-(default) means 1 unless \code{aracne_threads} is
-set. Give it or \code{aracne_threads}, not both.}
+\item{\code{aracne_jobs}}{Concurrent ARACNe3 runs, with \code{threads} split
+between them (see field docs); NULL (default)
+means one thread per run (\code{aracne_threads}).
+Give it or \code{aracne_threads}, not both.}
 
 \item{\code{extra_regulons}}{Optional curated regulons (see field docs).}
 
@@ -210,7 +217,9 @@ set. Give it or \code{aracne_threads}, not both.}
 
 \item{\code{num_subnets}}{ARACNe3 subnetworks, \code{-x} (see field docs).}
 
-\item{\code{aracne_threads}}{Threads per ARACNe3 run (see field docs).}
+\item{\code{aracne_threads}}{Threads per ARACNe3 run (see field docs); NULL
+(default) means 1 unless \code{aracne_jobs} is
+given.}
 }
 \if{html}{\out{</div>}}
 }

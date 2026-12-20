@@ -11,14 +11,20 @@
   chosen resolution, could differ between otherwise identical runs. Stored
   PCA embeddings and loadings, and silhouette scores, can therefore differ
   from 1.0.0; neighbor graphs, clusters and UMAP are unchanged.
-* `Runner$new()` gains `aracne_threads`: the number of threads of every
-  ARACNe3 run. With it set, `floor(threads / aracne_threads)` runs execute at
-  once. ARACNe3 is bit-reproducible for a given seed only with one thread,
-  and `aracne_jobs` could not guarantee one thread per run;
-  `aracne_threads = 1` does. The default (`NULL`) keeps the previous
-  behavior. `aracne_jobs` now defaults to `NULL`, which means 1 as before;
-  giving both `aracne_jobs` and `aracne_threads` is an error. The Runner's message on its ARACNe3 runs now reports the threads
-  per run.
+* ARACNe3 now runs with one thread per run by default. `Runner$new()` gains
+  `aracne_threads`, the number of threads of every ARACNe3 run, which is 1
+  unless `aracne_jobs` is given; `floor(threads / aracne_threads)` runs
+  execute at once, so by default up to `threads` runs of one thread each
+  (1.0.0 ran one run at a time with all `threads`). With one thread per run,
+  ARACNe3 gives identical networks for a given seed, however many runs
+  execute at once; more threads per run are faster but not reproducible.
+  `aracne_jobs` now defaults to `NULL`; giving it keeps the 1.0.0 behavior
+  (`threads` split between `aracne_jobs` runs, so `aracne_jobs = 1` is the
+  1.0.0 default), and giving both `aracne_jobs` and `aracne_threads` is an
+  error. As up to `threads` ARACNe3 processes run at once, network inference
+  can need up to `threads` times the memory of one run. The workflow script
+  and the vignette use the new default. The Runner's message on its ARACNe3
+  runs now reports the threads per run.
 * Activity scoring uses one BLAS and OpenMP thread also for chunks scored in
   the calling R process (previously only in forked workers), so the scores
   do not depend on the number of threads; the caller's setting is restored
@@ -55,7 +61,8 @@ the classes call these same functions:
   the number of workers. The default (2,000 cells) is unchanged.
 * `run_metaviper()` checks that each regulon is a valid VIPER regulon and
   says which one is not.
-* `Runner$aracne_jobs` is `NULL` when `aracne_threads` is given.
+* `Runner$aracne_jobs` is `NULL` unless it is given, and
+  `Runner$aracne_threads` is `NULL` when `aracne_jobs` is given.
 * `Runner$run_viper()` stops with a clear error when networks set in
   `aracne_files` sit in folders of the same name, since the folder names
   identify the regulons (1.0.0 returned regulons with duplicate names).
