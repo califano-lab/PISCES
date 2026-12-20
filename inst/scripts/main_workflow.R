@@ -216,11 +216,11 @@ rm(generator)
 runner <- Runner$new(
   metacell_matrices, base_output_path, aracne_binary_path, aracne_output_path,
   reg_files, integrated_seurat, viper_output_path,
-  #' @todo set threads to the cores available; aracne_jobs ARACNe3 runs are
-  #' executed at once (threads are split between them). For bit-reproducible
-  #' networks, replace aracne_jobs with aracne_threads = 1: one thread per
-  #' ARACNe3 run, with min(threads, number of runs) runs at once.
-  threads = 4, seed = 42, aracne_args = "-x 10", aracne_jobs = 1,
+  #' @todo set threads to the cores available. Each ARACNe3 run uses one
+  #' thread and min(threads, number of runs) runs execute at once, which gives
+  #' identical networks for a given seed. More threads per run (e.g.
+  #' aracne_threads = 4) are faster but the networks are not reproducible.
+  threads = 4, seed = 42, aracne_args = "-x 10",
   regulon_library = regulon_library
   #' @todo optional: curated regulons (e.g. CollecTRI as a csv with source,
   #' target, weight), scored separately into viper_results_curated.rds:
